@@ -22,8 +22,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <!-- Leaflet يُحمّل عند الطلب فقط عند فتح تبويب الخريطة لتسريع بدء التشغيل -->
 
   <style>
     :root {
@@ -2718,7 +2717,7 @@
                   <button type="button" class="btn btn-sm btn-outline-warning" id="mapEditToggleBtn" onclick="mapToggleEdit()"><i class="fas fa-lock"></i> تمكين التعديل</button>
                   <span class="small text-muted" id="mapEditHint">التعديل مقفل — لن تتغيّر مواقع البلاغات.</span>
                 </div>
-                <div id="mapBox"></div>
+                <div id="mapBox"><div class="d-flex align-items-center justify-content-center text-muted small" style="height:100%">اضغط تبويب «الخريطة» لتحميل الخريطة عند الحاجة</div></div>
                 <div class="form-text">انقر على الدبوس لعرض تفاصيل البلاغ. لسحب الدبوس أو تعديل البلاغ أو إنشاء بلاغ جديد على الخريطة، فعّل «تمكين التعديل» أولاً.</div>
               </div>
               <div class="col-lg-3"><h6 class="section-title">بلاغات بلا إحداثيات صحيحة</h6><div id="mapPending"></div></div>
@@ -3327,7 +3326,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.127';
+    const APP_VERSION = '2026.11.08.128';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -6782,6 +6781,36 @@ document.getElementById('final-tab').addEventListener('shown.bs.tab',renderFinal
 const STATUSES={'جديد':'#dc3545','قيد التنفيذ':'#f0ad4e','منجز':'#198754','مؤجل':'#6c757d'};
 let MAP=null,MLAYER=null,placingId=null;
 let MAP_EDIT=false;
+var _leafletLoading=null;
+function ensureLeaflet(){
+  if(window.L) return Promise.resolve(window.L);
+  if(_leafletLoading) return _leafletLoading;
+  _leafletLoading=new Promise(function(resolve,reject){
+    var css=document.createElement('link');
+    css.rel='stylesheet';
+    css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+    document.head.appendChild(css);
+    var js=document.createElement('script');
+    js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+    js.async=true;
+    js.onload=function(){ if(window.L) resolve(window.L); else reject(new Error('leaflet not loaded')); };
+    js.onerror=function(){ _leafletLoading=null; reject(new Error('failed to load map')); };
+    document.head.appendChild(js);
+  });
+  return _leafletLoading;
+}
+function openLazyMap(){
+  var box=document.getElementById('mapBox');
+  if(!box || MAP) return;
+  box.innerHTML='<div class="d-flex align-items-center justify-content-center text-muted small" style="height:100%"><i class="fas fa-spinner fa-spin me-2"></i> جارٍ تحميل الخريطة…</div>';
+  ensureLeaflet().then(function(){
+    if(MAP) return;
+    box.innerHTML='';
+    initMap();
+    MAP.invalidateSize();
+    renderMap(true);
+  }).catch(function(){ box.innerHTML='<div class="p-3 text-danger small">تعذّر تحميل الخريطة. تحقق من الإنترنت ثم أعد الضغط على تبويب الخريطة.</div>'; });
+}
 function mapEditGuard(){ if(MAP_EDIT) return true; showAlert('فعّل «تمكين التعديل» أولاً للسماح بتعديل البلاغات.','warning'); return false; }
 function mapToggleEdit(){
   MAP_EDIT=!MAP_EDIT;
@@ -6949,7 +6978,10 @@ function renderMap(fit){
   if(fit&&pts.length&&!MAP_ACTIVE_ID)MAP.fitBounds(pts,{padding:[40,40],maxZoom:14});
   if(MAP_ACTIVE_ID&&MK[MAP_ACTIVE_ID]){try{MK[MAP_ACTIVE_ID].openPopup();}catch(e){}}
 }
-document.getElementById('map-tab').addEventListener('shown.bs.tab',()=>{initMap();MAP.invalidateSize();renderMap(true);});
+document.getElementById('map-tab').addEventListener('shown.bs.tab',()=>{
+  if(MAP){ MAP.invalidateSize(); renderMap(true); }
+  else { openLazyMap(); }
+});
 const _rr=refreshReportsUI;
 refreshReportsUI=function(){_rr();renderMap(false);};
 const _collect2=collectIncidentForm;
@@ -7025,18 +7057,22 @@ function setPick(ll){
   document.getElementById('pickInfo').textContent=`خط الطول: ${ll[1].toFixed(7)}  |  خط العرض: ${ll[0].toFixed(7)}`;
 }
 document.getElementById('pickModal').addEventListener('shown.bs.modal',()=>{
-  if(!PMAP){
-    const st=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
-    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
-    PMAP=L.map('pickBox',{layers:[st]}).setView([31.7165,35.7932],11);
-    L.control.layers({'خريطة':st,'أقمار صناعية':sat}).addTo(PMAP);
-    PMAP.on('click',e=>setPick([e.latlng.lat,e.latlng.lng]));
-  }
-  PMAP.invalidateSize();
-  if(PMK){PMAP.removeLayer(PMK);PMK=null;PLL=null;}
-  const lon=document.getElementById('longitude').value,lat=document.getElementById('latitude').value;
-  if(coordOk(lon,lat)){setPick([+lat,+lon]);PMAP.setView([+lat,+lon],15);}
-  else{PMAP.setView([31.7165,35.7932],11);document.getElementById('pickInfo').textContent='انقر على الخريطة لوضع الدبوس أو اسحبه لضبط الموقع.';}
+  const renderPicker=function(){
+    if(!PMAP){
+      const st=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
+      const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
+      PMAP=L.map('pickBox',{layers:[st]}).setView([31.7165,35.7932],11);
+      L.control.layers({'خريطة':st,'أقمار صناعية':sat}).addTo(PMAP);
+      PMAP.on('click',e=>setPick([e.latlng.lat,e.latlng.lng]));
+    }
+    PMAP.invalidateSize();
+    if(PMK){PMAP.removeLayer(PMK);PMK=null;PLL=null;}
+    const lon=document.getElementById('longitude').value,lat=document.getElementById('latitude').value;
+    if(coordOk(lon,lat)){setPick([+lat,+lon]);PMAP.setView([+lat,+lon],15);}
+    else{PMAP.setView([31.7165,35.7932],11);document.getElementById('pickInfo').textContent='انقر على الخريطة لوضع الدبوس أو اسحبه لضبط الموقع.';}
+  };
+  if(window.L) renderPicker();
+  else ensureLeaflet().then(renderPicker).catch(function(){ document.getElementById('pickInfo').textContent='تعذّر تحميل الخريطة، تحقق من الإنترنت.'; });
 });
 function pickLocate(){
   if(!navigator.geolocation)return showAlert('المتصفح لا يدعم تحديد الموقع.','warning');
@@ -10517,7 +10553,10 @@ function hqOpenSideTab(id){ hqSwitchSideTab(id); }
 /* ---------------------------- الخريطة ---------------------------- */
 function hqInitMap(){
   if(HQMAP && HQ_LAYER) return;
-  if(typeof L==='undefined') return;
+  if(typeof L==='undefined'){
+    if(typeof ensureLeaflet==='function'){ ensureLeaflet().then(function(){ hqInitMap(); hqRenderMap(hqFiltered(),true); }).catch(function(){}); }
+    return;
+  }
   var box=hqEl('hqMapBox'); if(!box) return;
   var street=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
   var sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
