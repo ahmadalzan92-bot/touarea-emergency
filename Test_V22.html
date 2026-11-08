@@ -3321,7 +3321,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.123';
+    const APP_VERSION = '2026.11.08.124';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -10038,49 +10038,56 @@ function nrpImportUpdate(){
       if(!blocks.length) return showAlert('لم يتم العثور على بلاغات في الملف. تحقق من الترويسة والأعمدة (ترتيب عمود الرقم والتاريخ ورقم البلاغ والإحداثيات).','danger');
       var reports=getLS(LS_KEYS.reports,[]);
       if(!reports.length) return showAlert('لا توجد بلاغات في البرمجية لاستقبال التحديثات.','warning');
-      var used={};
-      var updated=0, renamed=0, onlyCoords=0, skipped=[];
+      var used={}, pairs=[], diffs=[], skipped=[];
       try{ localStorage.setItem('nrpImportBackup', JSON.stringify(reports)); }catch(e){}
+      var sortedReports=reports.slice().sort(function(a,b){ return String(a.reportDate||'').localeCompare(String(b.reportDate||''))||((a.id||0)-(b.id||0)); });
       blocks.forEach(function(b){
         var isoDate=parseDate(b.dateRaw);
         var impNo=b.reportNo;
         var cr=parseCoords(b.coordsRaw);
         var validCoords=coordOk(cr.lon,cr.lat);
         if(!impNo){ skipped.push('صف '+(b.seq||'?')+': رقم بلاغ فارغ'); return; }
-        var cand=null;
-        var i2, r;
+        var cand=null, i2, r;
         for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(!used[r.id] && T(r.reportNumber)===impNo){ cand=r; break; } }
         if(!cand && isoDate){
-          var keyType=norm(firstLine(b.typeRaw));
-          var keyTeam=T(b.team);
+          var keyType=norm(firstLine(b.typeRaw)), keyTeam=T(b.team);
           for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)!==keyType) continue; if(keyTeam && T(r.teamNo)!==keyTeam) continue; cand=r; break; }
           if(!cand) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)===keyType){ cand=r; break; } }
-          if(!cand && isoDate && keyType) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')===isoDate){ cand=r; break; } }
+          if(!cand){
+            var pool=sortedReports.filter(function(x){ return !used[x.id] && (x.reportDate||'')===isoDate; });
+            var idx=blocks.filter(function(x){ return parseDate(x.dateRaw)===isoDate && blocks.indexOf(x)<blocks.indexOf(b); }).length;
+            if(pool.length>idx) cand=pool[idx]; else if(pool.length) cand=pool[0];
+          }
         }
-        if(!cand){ skipped.push('بلاغ '+(impNo||('صف '+b.seq))+' ('+isoDate+'): لم يتم مطابقته مع قاعدة البيانات'); return; }
-        if(T(cand.reportNumber)!==impNo){
-          var dup=false;
-          for(i2=0;i2<reports.length;i2++){ if(reports[i2].id!==cand.id && T(reports[i2].reportNumber)===impNo){ dup=true; break; } }
-          if(dup){ skipped.push('بلاغ '+(b.seq||impNo)+': الرقم الجديد '+impNo+' مستخدم مسبقاً'); used[cand.id]=1; return; }
-          cand.reportNumber=impNo; renamed++;
-        } else { onlyCoords++; }
-        if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
-        else if(cr.lon||cr.lat){ skipped.push('بلاغ '+impNo+': الإحداثيات خارج نطاق الأردن ('+(cr.lon+' , '+cr.lat)+') — تم تحديث الرقم فقط إن لزم'); }
-        else { skipped.push('بلاغ '+impNo+': الإحداثيات فارغة — لم تُحدّث'); }
-        used[cand.id]=1; updated++;
+        if(!cand){ skipped.push('بلاغ '+(impNo||('صف '+b.seq))+' ('+isoDate+'): لم يتم مطابقته'); return; }
+        used[cand.id]=1;
+        pairs.push({cand:cand, impNo:impNo, cr:cr, validCoords:validCoords, seq:b.seq, isoDate:isoDate});
       });
+      var renamed=0;
+      pairs.forEach(function(p){ if(T(p.cand.reportNumber)!==p.impNo){ p.cand.reportNumber='__TMP_'+p.cand.id+'__'; } });
+      pairs.forEach(function(p){
+        var oldNo=T(p.cand.reportNumber).replace(/^__TMP_(\d+)__$/,'$1');
+        var oldLon=T(p.cand.longitude), oldLat=T(p.cand.latitude);
+        if(T(p.cand.reportNumber)!==p.impNo){ p.cand.reportNumber=p.impNo; renamed++; }
+        if(p.validCoords){ p.cand.longitude=p.cr.lon; p.cand.latitude=p.cr.lat; }
+        var changedNo=(T(oldNo)!==T(p.impNo));
+        var changedCoords=p.validCoords && (oldLon!==T(p.cand.longitude)||oldLat!==T(p.cand.latitude));
+        diffs.push({seq:p.seq, oldNo:T(oldNo), newNo:T(p.impNo), changedNo:changedNo, changedCoords:!!changedCoords});
+      });
+      var updated=pairs.length;
       var msg;
       if(updated){
         setLS(LS_KEYS.reports, reports);
         try{ refreshReportsUI(); }catch(e){}
         try{ nrpRender(); }catch(e){}
         try{ if(typeof renderFinalReport==='function') renderFinalReport(); }catch(e){}
-        msg='تم تحديث '+updated+' بلاغاً (رقم جديد: '+renamed+' — إحداثيات: '+onlyCoords+') من أصل '+blocks.length+'.';
+        msg='تم تحديث '+updated+' بلاغاً (رقم جديد: '+renamed+' من أصل '+blocks.length+').';
         if(skipped.length) msg+=' ملاحظات: '+skipped.join(' | ');
-        showAlert(msg, skipped.length?'warning':'success');
-        if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> تحديث — '+renamed+' رقم جديد — '+onlyCoords+' إحداثيات فقط. '+(skipped.length?('متخطى: '+skipped.length+'. التفاصيل في التنبيه.'):'');
+        if(renamed===0) msg+=' لم تتغير الأرقام لأن الملف يحمل الأرقام نفسها الموجودة في النظام حالياً.';
+        showAlert(msg, skipped.length||renamed===0?'warning':'success');
+        if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> تحديث — '+renamed+' رقم جديد. '+diffs.map(function(d){ return '#'+d.seq+': '+d.oldNo+' → '+d.newNo+(d.changedCoords?' (إحداثيات)':''); }).join(' · ')+(skipped.length?('<br>متخطى: '+skipped.join(' | ')):'');
       } else {
-        msg='لم يتم تحديث أي بلاغ. '+(skipped.length?(skipped.join(' | ')):'');
+        msg='لم يتم تحديث أي بلاغ. '+(skipped.join(' | '));
         showAlert(msg,'warning');
         if(sumEl) sumEl.textContent=msg;
       }
@@ -10096,12 +10103,7 @@ function grpReplaceFromExcel(){
   if(!inp||!inp.files||!inp.files.length) return showAlert('اختر ملف التقرير المصحح (Excel) أولاً.','warning');
   var gid=(typeof _grpSel!=='undefined')?_grpSel:'';
   var g=gid?grpById(gid):null;
-  if(!g){
-    var all=grpAll();
-    if(all && all.length===1){ g=all[0]; gid=g.id; }
-    else if(all && all.length>1){ var cand=all.filter(function(x){return /منخفض/.test(String(x.name||''));})[0]; if(cand) g=cand, gid=cand.id; }
-  }
-  if(!g) return showAlert('اختر المجموعة المطلوب استبدالها أولاً من قائمة «المجموعات المحفوظة» على اليسار (مثل: منخفض 6-11-2026).','warning');
+  if(!g) return showAlert('اختر المجموعة المطلوب استبدالها أولاً من قائمة «المجموعات المحفوظة» على اليسار (مثل: منخفض 6-11-2026)، ثم اضغط الزر. لن يتم اختيار مجموعة تلقائياً حتى لا تُستبدل مجموعة خاطئة.','warning');
   if(!confirm('سيتم جعل المجموعة «'+g.name+'» تساوي تماماً صفوف ملف Excel المحدد ('+(g.reportIds||[]).length+' بلاغاً حالياً). تحديث الأرقام/الإحداثيات + ضبط عضوية المجموعة + تواريخ من/إلى. هل أنت متأكد؟')) return;
   var file=inp.files[0];
   var rd=new FileReader();
@@ -10140,7 +10142,8 @@ function grpReplaceFromExcel(){
       if(!blocks.length) return showAlert('لم يتم العثور على بلاغات في الملف.','danger');
       var reports=getLS(LS_KEYS.reports,[]);
       try{ localStorage.setItem('nrpImportBackup', JSON.stringify(reports)); }catch(err){}
-      var used={}, newIds=[], updated=0, renamed=0, skipped=[], dates=[];
+      var used={}, newIds=[], skipped=[], dates=[], pairs=[], diffs=[];
+      var sortedR=reports.slice().sort(function(a,b){ return String(a.reportDate||'').localeCompare(String(b.reportDate||''))||((a.id||0)-(b.id||0)); });
       blocks.forEach(function(b){
         var isoDate=parseDate(b.dateRaw); if(isoDate) dates.push(isoDate);
         var impNo=b.reportNo; var cr=parseCoords(b.coordsRaw); var validCoords=coordOk(cr.lon,cr.lat);
@@ -10151,23 +10154,33 @@ function grpReplaceFromExcel(){
           var keyType=norm(firstLine(b.typeRaw)), keyTeam=T(b.team);
           for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)!==keyType) continue; if(keyTeam && T(r.teamNo)!==keyTeam) continue; cand=r; break; }
           if(!cand) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)===keyType){ cand=r; break; } }
-          if(!cand && keyType) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')===isoDate){ cand=r; break; } }
+          if(!cand){
+            var pool=sortedR.filter(function(x){ return !used[x.id] && (x.reportDate||'')===isoDate; });
+            var idx=blocks.filter(function(x){ return parseDate(x.dateRaw)===isoDate && blocks.indexOf(x)<blocks.indexOf(b); }).length;
+            if(pool.length>idx) cand=pool[idx]; else if(pool.length) cand=pool[0];
+          }
         }
         if(!cand){
           var nid=(function(){ var m=0; reports.forEach(function(x){ m=Math.max(m,(x.id||0)); }); return m+1; })();
           cand={id:nid, reportNumber:impNo, reportDate:isoDate||new Date().toISOString().slice(0,10), missionType:firstLine(b.typeRaw), reportDescription:T(b.typeRaw).split(/\n+/).slice(1).join(' '), teamNo:T(b.team), staff:[], vehicles:[], duration:'00:00 ساعة', startTime:'', endTime:'', weather:'', reporter:'', reportMethod:'', reporterPhone:'', location:'', actionsTaken:'', responseSpeed:'', workMode:'ميداني', status:'منجز', createdAt:new Date().toISOString(), imported:true};
           if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
           reports.push(cand); skipped.push('بلاغ '+impNo+' (جديد — أُضيف من الملف)');
-        } else {
-          if(T(cand.reportNumber)!==impNo){
-            var dup=false; for(i2=0;i2<reports.length;i2++){ if(reports[i2].id!==cand.id && T(reports[i2].reportNumber)===impNo){ dup=true; break; } }
-            if(dup){ skipped.push('بلاغ '+b.seq+': الرقم '+impNo+' مكرر'); used[cand.id]=1; return; }
-            cand.reportNumber=impNo; renamed++;
-          }
-          if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
+          used[cand.id]=1; newIds.push(cand.id); pairs.push({cand:cand, impNo:impNo, cr:cr, validCoords:validCoords, seq:b.seq, isNew:true});
+          return;
         }
-        used[cand.id]=1; newIds.push(cand.id); updated++;
+        used[cand.id]=1; newIds.push(cand.id);
+        pairs.push({cand:cand, impNo:impNo, cr:cr, validCoords:validCoords, seq:b.seq, isNew:false});
       });
+      var renamed=0;
+      pairs.forEach(function(p){ if(!p.isNew && T(p.cand.reportNumber)!==p.impNo){ p.cand.reportNumber='__TMP_'+p.cand.id+'__'; } });
+      pairs.forEach(function(p){
+        var oldNo=T(p.cand.reportNumber).replace(/^__TMP_(\d+)__$/,'$1');
+        var oldLon=T(p.cand.longitude), oldLat=T(p.cand.latitude);
+        if(!p.isNew && T(oldNo)!==T(p.impNo)){ p.cand.reportNumber=p.impNo; renamed++; }
+        if(p.validCoords){ p.cand.longitude=p.cr.lon; p.cand.latitude=p.cr.lat; }
+        diffs.push({seq:p.seq, oldNo:T(oldNo), newNo:T(p.impNo), changed:(T(oldNo)!==T(p.impNo))||(p.validCoords&&(oldLon!==T(p.cand.longitude)||oldLat!==T(p.cand.latitude)))});
+      });
+      var updated=newIds.length;
       var minD=dates.length?dates.sort()[0]:'', maxD=dates.length?dates.sort()[dates.length-1]:'';
       var fields={reportIds:newIds};
       if(minD) fields.from=minD; if(maxD) fields.to=maxD;
@@ -10179,9 +10192,10 @@ function grpReplaceFromExcel(){
       try{ nrpRender(); }catch(err){}
       var msg='تم استبدال المجموعة «'+g.name+'» — '+updated+' بلاغ من ملف Excel.';
       if(renamed) msg+=' ('+renamed+' رقم جديد)';
+      else msg+=' لم تتغير الأرقام لأن الملف يحمل الأرقام نفسها الموجودة في النظام حالياً.';
       if(skipped.length) msg+=' ملاحظات: '+skipped.join(' | ');
-      showAlert(msg, skipped.length?'warning':'success');
-      if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> بلاغ في المجموعة «'+esc(g.name)+'»'+(minD?' — من '+minD+' إلى '+maxD:'')+'.';
+      showAlert(msg, skipped.length||renamed===0?'warning':'success');
+      if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> بلاغ في المجموعة «'+esc(g.name)+'»'+(minD?' — من '+minD+' إلى '+maxD:'')+'. '+diffs.map(function(d){ return '#'+d.seq+': '+d.oldNo+' → '+d.newNo; }).join(' · ');
       inp.value='';
     }catch(err){ showAlert('تعذّر قراءة الملف: '+err.message,'danger'); }
   };
