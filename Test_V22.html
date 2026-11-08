@@ -768,11 +768,15 @@
     .grp-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;cursor:pointer;transition:box-shadow .2s,border-color .2s}
     .grp-card:hover{box-shadow:var(--sh-1);border-color:#b7c8dd}
     .grp-card.active{border-color:#0f4c81;box-shadow:0 0 0 2px rgba(15,76,129,.18);background:#f5f9ff}
-    #grpList{max-height:62vh;overflow-y:scroll;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;padding-right:4px}
-    .grp-rep-list{max-height:50vh;min-height:220px;overflow-y:scroll;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;padding:4px}
+    #grpList{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;padding-bottom:10px}
+    .grp-rep-list{border:1px solid var(--line);border-radius:10px;padding:4px;background:#fff}
     #groups .card{overflow:visible}
     #groups{padding-bottom:40px}
-    .grpScrollPad{scroll-padding-bottom:12px}
+    .grp-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#f8fafc;border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;padding:6px 10px}
+    .grp-pager .btn{padding:2px 10px}
+    .grp-pager .btn.active{background:#0f4c81;color:#fff;border-color:#0f4c81}
+    .grp-pager .pages{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+    .grp-pager .info{font-size:.82rem;color:#64748b}
     .grp-rep{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid #eef2f7}
     .grp-rep:hover{background:#f2f7fd}
     .grp-rep input{flex:none;width:1.1em;height:1.1em}
@@ -3323,7 +3327,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.125';
+    const APP_VERSION = '2026.11.08.126';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -8689,6 +8693,7 @@ function officialReportExcel(){
 <script>
 // ======================== مجموعات البلاغات (تجميع بكجات وإصدار تقارير) ========================
 var _grpSel='';
+var _grpRepPage=1, _grpRepPageSize=15, _grpDetailLastId='';
 function grpAll(){ return getLS(LS_KEYS.groups,[])||[]; }
 function grpSave(arr){ setLS(LS_KEYS.groups,arr||[]); }
 function grpById(id){ return grpAll().filter(function(g){return g.id===id;})[0]||null; }
@@ -8727,7 +8732,10 @@ function grpDelete(id){
   if(_grpSel===id) _grpSel='';
   grpRender();
 }
-function grpSelect(id){ _grpSel=id; grpRender(); }
+function grpSelect(id){ _grpSel=id; _grpRepPage=1; grpRender(); }
+function grpRepSetPage(p){ var totalPages=_grpRepTotalPages||1; p=Math.max(1,Math.min(totalPages, p|0)); _grpRepPage=p; grpDetailRender(); }
+function grpRepSetPageSize(sz){ sz=parseInt(sz,10); if([10,15,20,30,50].indexOf(sz)>=0) _grpRepPageSize=sz; _grpRepPage=1; grpDetailRender(); }
+var _grpRepTotalPages=1;
 function grpRender(){ grpListRender(); grpDetailRender(); }
 function grpListRender(){
   var box=document.getElementById('grpList'); if(!box) return;
@@ -8750,17 +8758,48 @@ function grpDetailRender(){
   var box=document.getElementById('grpDetail'); if(!box) return;
   var g=grpById(_grpSel);
   if(!g){ box.innerHTML='<div class="text-muted">اختر مجموعة من القائمة أو أنشئ مجموعة جديدة.</div>'; return; }
+  if(_grpDetailLastId!==g.id){ _grpRepPage=1; _grpDetailLastId=g.id; }
   var reps=grpReportsByIds(g.reportIds);
   var all=getLS(LS_KEYS.reports,[]).slice().sort(function(a,b){
     return String(b.reportDate||'').localeCompare(String(a.reportDate||''))||(b.id-a.id);
   });
   var idSet={}; (g.reportIds||[]).forEach(function(i){ idSet[i]=1; });
-  var repRows=all.map(function(r){
+  var PAGE=_grpRepPageSize||15;
+  var totalPages=Math.max(1, Math.ceil(all.length/PAGE));
+  if(_grpRepPage>totalPages) _grpRepPage=totalPages; if(_grpRepPage<1) _grpRepPage=1;
+  _grpRepTotalPages=totalPages;
+  var startIdx=(_grpRepPage-1)*PAGE;
+  var pageAll=all.slice(startIdx, startIdx+PAGE);
+  var repRows=pageAll.map(function(r){
     var on=idSet[r.id]?' checked':'';
     return '<label class="grp-rep"><input type="checkbox"'+on+' onchange="grpToggle(\''+g.id+'\','+r.id+',this.checked)">'
       +'<span class="rn">'+esc(r.reportNumber||'—')+'</span>'
       +'<span class="small">'+esc(r.reportDate||'')+' — '+esc(r.missionType||'')+'</span></label>';
   }).join('')||'<div class="text-muted small p-2">لا توجد بلاغات مسجّلة.</div>';
+  var pagerHtml='';
+  if(all.length){
+    var fromNum=startIdx+1, toNum=Math.min(all.length, startIdx+PAGE);
+    var pagesHtml='';
+    if(totalPages<=7){
+      for(var p=1;p<=totalPages;p++) pagesHtml+='<button type="button" class="btn btn-sm '+(p===_grpRepPage?'btn-primary':'btn-light')+'" onclick="grpRepSetPage('+p+')">'+p+'</button>';
+    } else {
+      pagesHtml+='<button type="button" class="btn btn-sm '+(1===_grpRepPage?'btn-primary':'btn-light')+'" onclick="grpRepSetPage(1)">1</button>';
+      if(_grpRepPage-1>2) pagesHtml+='<span class="text-muted small px-1">…</span>';
+      for(var q=Math.max(2,_grpRepPage-1); q<=Math.min(totalPages-1,_grpRepPage+1); q++) pagesHtml+='<button type="button" class="btn btn-sm '+(q===_grpRepPage?'btn-primary':'btn-light')+'" onclick="grpRepSetPage('+q+')">'+q+'</button>';
+      if(_grpRepPage+1<totalPages-1) pagesHtml+='<span class="text-muted small px-1">…</span>';
+      pagesHtml+='<button type="button" class="btn btn-sm '+(totalPages===_grpRepPage?'btn-primary':'btn-light')+'" onclick="grpRepSetPage('+totalPages+')">'+totalPages+'</button>';
+    }
+    pagerHtml='<div class="grp-pager mt-2">'
+      +'<div class="d-flex gap-1 align-items-center flex-wrap">'
+      +'<button type="button" class="btn btn-sm btn-light" '+( _grpRepPage<=1?'disabled':'')+' onclick="grpRepSetPage('+(_grpRepPage-1)+')"><i class="fas fa-chevron-right"></i> السابق</button>'
+      +'<span class="pages">'+pagesHtml+'</span>'
+      +'<button type="button" class="btn btn-sm btn-light" '+(_grpRepPage>=totalPages?'disabled':'')+' onclick="grpRepSetPage('+(_grpRepPage+1)+')">التالي <i class="fas fa-chevron-left"></i></button>'
+      +'</div>'
+      +'<div class="info">عرض '+fromNum+'–'+toNum+' من '+all.length+' · صفحة '+_grpRepPage+' من '+totalPages+'</div>'
+      +'<div class="d-flex gap-2 align-items-center"><label class="small mb-0 text-muted">بالصفحة:</label><select class="form-select form-select-sm" style="width:70px" onchange="grpRepSetPageSize(this.value)">'
+      +[10,15,20,30,50].map(function(s){ return '<option value="'+s+'"'+(s===PAGE?' selected':'')+'>'+s+'</option>'; }).join('')+'</select></div>'
+      +'</div>';
+  }
   box.innerHTML=''
     +'<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">'
       +'<div class="d-flex align-items-center gap-2 flex-wrap">'
@@ -8786,7 +8825,7 @@ function grpDetailRender(){
       +'<button type="button" class="btn btn-outline-info btn-sm" onclick="grpPrintFinal(\''+g.id+'\')"><i class="fas fa-print"></i> نهائي PDF</button>'
     +'</div>'
     +'<div class="d-flex justify-content-between align-items-center mb-1"><b class="small">بلاغات المجموعة ('+reps.length+' محدّد من '+all.length+')</b></div>'
-    +'<div class="grp-rep-list">'+repRows+'</div>';
+    +'<div class="grp-rep-list">'+repRows+'</div>'+pagerHtml;
 }
 function grpRename(id,val){ val=String(val||'').trim()||'مجموعة'; grpUpdate(id,{name:val}); grpRender(); }
 function grpToggle(id,repId,on){
@@ -8797,7 +8836,7 @@ function grpToggle(id,repId,on){
     if(on){ if(g.reportIds.indexOf(repId)<0) g.reportIds.push(repId); }
     else { g.reportIds=g.reportIds.filter(function(x){return x!==repId;}); }
   });
-  grpSave(arr); grpListRender();
+  grpSave(arr); grpListRender(); grpDetailRender();
 }
 function grpAddPeriod(id,silent){
   var g=grpById(id); if(!g) return;
