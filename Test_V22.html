@@ -768,7 +768,11 @@
     .grp-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;cursor:pointer;transition:box-shadow .2s,border-color .2s}
     .grp-card:hover{box-shadow:var(--sh-1);border-color:#b7c8dd}
     .grp-card.active{border-color:#0f4c81;box-shadow:0 0 0 2px rgba(15,76,129,.18);background:#f5f9ff}
-    .grp-rep-list{max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:4px}
+    #grpList{max-height:62vh;overflow-y:scroll;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;padding-right:4px}
+    .grp-rep-list{max-height:50vh;min-height:220px;overflow-y:scroll;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;padding:4px}
+    #groups .card{overflow:visible}
+    #groups{padding-bottom:40px}
+    .grpScrollPad{scroll-padding-bottom:12px}
     .grp-rep{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid #eef2f7}
     .grp-rep:hover{background:#f2f7fd}
     .grp-rep input{flex:none;width:1.1em;height:1.1em}
@@ -2806,6 +2810,15 @@
                 </div>
               </div>
             </fieldset>
+            <div class="import-section">
+              <h5 class="section-title">تحديث البلاغات من ملف مصحح (Excel)</h5>
+              <p class="small text-muted mb-2">استخدم هذا عند تصدير «نموذج تقرير» ثم تصحيح <b>الإحداثيات</b> و<b>أرقام البلاغات</b> يدوياً على ملف Excel ثم إعادة رفعه هنا. يطابق كل صف بالبلاغ المناسب ويحدّث الرقم والإحداثيات فقط، دون إضافة بلاغات مكررة. لا تغيّر ترتيب الأعمدة ولا تحذف الترويسة (23 عموداً، الإحداثيات في عمود «احداثيات الموقع»).</p>
+              <div class="d-flex gap-2 flex-wrap align-items-center">
+                <input type="file" class="form-control w-auto" id="nrpImportFile" accept=".xlsx,.xls">
+                <button type="button" class="btn btn-success" onclick="nrpImportUpdate()"><i class="fas fa-file-import"></i> استيراد التحديثات</button>
+              </div>
+              <div id="nrpImportSummary" class="small mt-2"></div>
+            </div>
             <div id="nrpInfo" class="small text-muted mb-2"></div>
             <div id="nrpPreview" class="nrp-preview"></div>
           </div>
@@ -2977,9 +2990,18 @@
             <div class="alert alert-secondary py-2 small mb-3">
               <i class="fas fa-circle-info"></i> أنشئ مجموعة باسمها (مثال: «منخفض 2026-10-09»)، أضف إليها البلاغات يدوياً أو كل بلاغات فترة زمنية بضغطة، ثم صدّر لها تقريراً رسمياً ونهائياً (Excel / Word / PDF). تُحفظ المجموعات وتُزامَن سحابياً وتظهر في العرض المركزي.
             </div>
+            <div class="import-section">
+              <h5 class="section-title">تحديث البلاغات من ملف مصحح (Excel)</h5>
+              <p class="small text-muted mb-2">بعد تصدير «نموذج تقرير» وتصحيح الإحداثيات وأرقام البلاغات يدوياً، ارفع الملف هنا لتحديث البرمجية. يطابق كل صف بالبلاغ المناسب ويحدّث الرقم والإحداثيات فقط.</p>
+              <div class="d-flex gap-2 flex-wrap align-items-center">
+                <input type="file" class="form-control w-auto" id="grpImportFile" accept=".xlsx,.xls">
+                <button type="button" class="btn btn-success" onclick="nrpImportUpdate()"><i class="fas fa-file-import"></i> استيراد التحديثات</button>
+              </div>
+              <div id="grpImportSummary" class="small mt-2"></div>
+            </div>
             <div class="row g-3">
               <div class="col-lg-4">
-                <div class="border rounded p-3 h-100">
+                <div class="border rounded p-3" style="min-height:100%">
                   <h6 class="fw-bold mb-3"><i class="fas fa-plus-circle"></i> إنشاء مجموعة جديدة</h6>
                   <label class="form-label mb-1 required">اسم المجموعة</label>
                   <input id="grpName" class="form-control form-control-sm mb-2" placeholder="مثال: منخفض 2026-10-09">
@@ -2994,7 +3016,7 @@
                 </div>
               </div>
               <div class="col-lg-8">
-                <div class="border rounded p-3 h-100" id="grpDetail">
+                <div class="border rounded p-3" style="min-height:100%" id="grpDetail">
                   <div class="text-muted">اختر مجموعة من القائمة أو أنشئ مجموعة جديدة.</div>
                 </div>
               </div>
@@ -3297,7 +3319,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.10.09.120';
+    const APP_VERSION = '2026.11.08.122';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -9959,6 +9981,112 @@ function nrpExportExcel(){
     setTimeout(function(){URL.revokeObjectURL(a.href);},5000);
     showAlert('تم تصدير النموذج بصيغة Excel'+(specs.length?(' (مع '+specs.length+' صورة)'):'')+'.','success');
   }catch(e){ showAlert('تعذّر تصدير Excel: '+e.message,'danger'); }
+}
+function nrpImportUpdate(){
+  var grpInp=document.getElementById('grpImportFile');
+  var nrpInp=document.getElementById('nrpImportFile');
+  var inp=null, sumEl=null;
+  if(grpInp && grpInp.files && grpInp.files.length){ inp=grpInp; sumEl=document.getElementById('grpImportSummary'); }
+  else if(nrpInp && nrpInp.files && nrpInp.files.length){ inp=nrpInp; sumEl=document.getElementById('nrpImportSummary'); }
+  else { inp=nrpInp||grpInp; sumEl=document.getElementById('nrpImportSummary')||document.getElementById('grpImportSummary'); }
+  if(!inp||!inp.files||!inp.files.length) return showAlert('اختر ملف التقرير المصحح (Excel) أولاً — يمكنك رفعه من تبويب «مجموعات البلاغات» أو «نموذج تقرير جديد».','warning');
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      if(!wb.Sheets[wb.SheetNames[0]]) return showAlert('الملف لا يحتوي أوراقاً مقروءة.','danger');
+      var raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+      var T=function(v){ return String(v==null?'':v).trim(); };
+      function parseDate(v){
+        if(v==null||v==='') return '';
+        if(typeof v==='number'){
+          var dt=new Date(Math.round((v-25569)*86400000));
+          if(isNaN(dt.getTime())) return '';
+          return dt.toISOString().slice(0,10);
+        }
+        var s=T(v);
+        var m=/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/.exec(s);
+        if(m) return (+m[3])+'-'+String(+m[2]).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0');
+        var m2=/(\d{4})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})/.exec(s);
+        if(m2) return (+m2[1])+'-'+String(+m2[2]).padStart(2,'0')+'-'+String(+m2[3]).padStart(2,'0');
+        return '';
+      }
+      function parseCoords(v){
+        if(v==null||v==='') return {lon:'',lat:''};
+        var parts=String(v).split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
+        if(parts.length<2) return {lon:'',lat:''};
+        var a=parseFloat(parts[0]), b=parseFloat(parts[1]);
+        if(isNaN(a)||isNaN(b)) return {lon:'',lat:''};
+        if(a>=29.1&&a<=33.5&&b>=34.9&&b<=39.4){ var t=a; a=b; b=t; }
+        var f=function(x){ return String(Math.round(x*1e7)/1e7); };
+        return {lon:f(a),lat:f(b)};
+      }
+      function firstLine(s){ return T(s).split(/\n+/)[0]||''; }
+      function norm(s){ try{return normalizeArabic(T(s));}catch(e){return T(s);} }
+      var blocks=[];
+      var cur=null;
+      for(var i=0;i<raw.length;i++){
+        var row=raw[i]||[];
+        var a0=T(row[0]);
+        if(/مدير مديرية/.test(a0)) break;
+        if(/^\d+$/.test(a0)){ cur={seq:a0, dateRaw:row[2], reportNo:T(row[4]), typeRaw:row[5], team:T(row[7]), coordsRaw:row[21]}; blocks.push(cur); }
+        else if(cur && a0==='' && T(row[4])==='' && T(row[2])===''){ /* صف كادر مضاف داخل نفس البلاغ — نتجاهله */ }
+        else if(cur && a0==='' && T(row[4])!==''){ /* صف إضافي خارج الكتلة */ }
+      }
+      if(!blocks.length) return showAlert('لم يتم العثور على بلاغات في الملف. تحقق من الترويسة والأعمدة (ترتيب عمود الرقم والتاريخ ورقم البلاغ والإحداثيات).','danger');
+      var reports=getLS(LS_KEYS.reports,[]);
+      if(!reports.length) return showAlert('لا توجد بلاغات في البرمجية لاستقبال التحديثات.','warning');
+      var used={};
+      var updated=0, renamed=0, onlyCoords=0, skipped=[];
+      try{ localStorage.setItem('nrpImportBackup', JSON.stringify(reports)); }catch(e){}
+      blocks.forEach(function(b){
+        var isoDate=parseDate(b.dateRaw);
+        var impNo=b.reportNo;
+        var cr=parseCoords(b.coordsRaw);
+        var validCoords=coordOk(cr.lon,cr.lat);
+        if(!impNo){ skipped.push('صف '+(b.seq||'?')+': رقم بلاغ فارغ'); return; }
+        var cand=null;
+        var i2, r;
+        for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(!used[r.id] && T(r.reportNumber)===impNo){ cand=r; break; } }
+        if(!cand && isoDate){
+          var keyType=norm(firstLine(b.typeRaw));
+          var keyTeam=T(b.team);
+          for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)!==keyType) continue; if(keyTeam && T(r.teamNo)!==keyTeam) continue; cand=r; break; }
+          if(!cand) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)===keyType){ cand=r; break; } }
+          if(!cand && isoDate && keyType) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')===isoDate){ cand=r; break; } }
+        }
+        if(!cand){ skipped.push('بلاغ '+(impNo||('صف '+b.seq))+' ('+isoDate+'): لم يتم مطابقته مع قاعدة البيانات'); return; }
+        if(T(cand.reportNumber)!==impNo){
+          var dup=false;
+          for(i2=0;i2<reports.length;i2++){ if(reports[i2].id!==cand.id && T(reports[i2].reportNumber)===impNo){ dup=true; break; } }
+          if(dup){ skipped.push('بلاغ '+(b.seq||impNo)+': الرقم الجديد '+impNo+' مستخدم مسبقاً'); used[cand.id]=1; return; }
+          cand.reportNumber=impNo; renamed++;
+        } else { onlyCoords++; }
+        if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
+        else if(cr.lon||cr.lat){ skipped.push('بلاغ '+impNo+': الإحداثيات خارج نطاق الأردن ('+(cr.lon+' , '+cr.lat)+') — تم تحديث الرقم فقط إن لزم'); }
+        else { skipped.push('بلاغ '+impNo+': الإحداثيات فارغة — لم تُحدّث'); }
+        used[cand.id]=1; updated++;
+      });
+      var msg;
+      if(updated){
+        setLS(LS_KEYS.reports, reports);
+        try{ refreshReportsUI(); }catch(e){}
+        try{ nrpRender(); }catch(e){}
+        try{ if(typeof renderFinalReport==='function') renderFinalReport(); }catch(e){}
+        msg='تم تحديث '+updated+' بلاغاً (رقم جديد: '+renamed+' — إحداثيات: '+onlyCoords+') من أصل '+blocks.length+'.';
+        if(skipped.length) msg+=' ملاحظات: '+skipped.join(' | ');
+        showAlert(msg, skipped.length?'warning':'success');
+        if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> تحديث — '+renamed+' رقم جديد — '+onlyCoords+' إحداثيات فقط. '+(skipped.length?('متخطى: '+skipped.length+'. التفاصيل في التنبيه.'):'');
+      } else {
+        msg='لم يتم تحديث أي بلاغ. '+(skipped.length?(skipped.join(' | ')):'');
+        showAlert(msg,'warning');
+        if(sumEl) sumEl.textContent=msg;
+      }
+      inp.value='';
+    }catch(err){ showAlert('تعذّر قراءة الملف: '+err.message,'danger'); }
+  };
+  rd.onerror=function(){ showAlert('تعذّر قراءة الملف.','danger'); };
+  rd.readAsArrayBuffer(inp.files[0]);
 }
 function nrpPrint(){
   var rs=nrpReports(); if(!rs.length) return showAlert('لا توجد بلاغات ضمن النطاق المحدد.','warning');
