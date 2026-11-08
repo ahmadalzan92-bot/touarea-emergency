@@ -3326,7 +3326,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.128';
+    const APP_VERSION = '2026.11.08.129';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -5467,14 +5467,14 @@ function compressImageFile(file){
       const to=setTimeout(()=>{ fin(); resolve(null); },8000);
       img.onload=()=>{
         try{
-          const MAX=760;
+          const MAX=640;
           let w=img.width,h=img.height;
           if(Math.max(w,h)>MAX){ const r=MAX/Math.max(w,h); w=Math.round(w*r); h=Math.round(h*r); }
           const c=document.createElement('canvas');c.width=w;c.height=h;
           const cc=c.getContext('2d');
           cc.fillStyle='#fff';cc.fillRect(0,0,w,h);
           cc.drawImage(img,0,0,w,h);
-          const out=c.toDataURL('image/jpeg',0.64);
+          const out=c.toDataURL('image/jpeg',0.42);
           clearTimeout(to);
           fin();
           resolve({name:(file.name||'image.jpg').replace(/\.[^.]+$/,'')+'.jpg',type:'image/jpeg',data:out,size:Math.round(out.length*0.75)});
@@ -5831,19 +5831,32 @@ function compressImageFile(file){
       opts = opts || {};
       try{ _staffGroupCache=null; _staffGroupSig=''; }catch(e){}
       if(opts.clearPreview) clearPrintPreview();
-      try{ __reportsSig=null; refreshReportsUI(); }catch(e){}            // يتضمن التحليل والمؤشرات وساعات العمل
-      try{ if(typeof loadAnalysisData==='function') loadAnalysisData(); }catch(e){}
-      try{ if(typeof renderKpis==='function') renderKpis(); }catch(e){}
-      try{ if(typeof renderStaffHours==='function') renderStaffHours(); }catch(e){}
-      try{ if(typeof bonusPopulateGroups==='function') bonusPopulateGroups(); }catch(e){}
-      try{ if(typeof bonusRender==='function') bonusRender(); }catch(e){}
+      /* ظهور فوري في التبويبات والتقارير المحلية دون انتظار */
+      try{ __reportsSig=null; refreshReportsUI(); }catch(e){}
       try{ if(typeof renderFinalReport==='function') renderFinalReport(); }catch(e){}
       try{ if(typeof nrpRender==='function' && document.getElementById('nrpPreview')) nrpRender(); }catch(e){}
-      try{ if(typeof renderCentral==='function' && (document.getElementById('centralKpis')||document.getElementById('centralListRows'))) renderCentral(); }catch(e){}
-      try{ if(typeof renderCentralGroups==='function') renderCentralGroups(); }catch(e){}
       try{ if(typeof grpRender==='function' && document.getElementById('grpList')) grpRender(); }catch(e){}
       try{ if(typeof grpRepRender==='function' && document.getElementById('grpRepList')) grpRepRender(); }catch(e){}
       try{ if(typeof renderMap==='function' && typeof MAP!=='undefined' && MAP) renderMap(true); }catch(e){}
+      /* ثقيل: مؤشرات وتحليل ومكافآت في الخلفية */
+      var heavy=function(){
+        try{ if(typeof loadAnalysisData==='function') loadAnalysisData(); }catch(e){}
+        try{ if(typeof renderKpis==='function') renderKpis(); }catch(e){}
+        try{ if(typeof renderStaffHours==='function') renderStaffHours(); }catch(e){}
+        try{ if(typeof bonusPopulateGroups==='function') bonusPopulateGroups(); }catch(e){}
+        try{ if(typeof bonusRender==='function') bonusRender(); }catch(e){}
+      };
+      if(opts.fast){ try{ heavy(); }catch(e){} }
+      else { try{ if(typeof requestIdleCallback==='function') requestIdleCallback(heavy,{timeout:400}); else setTimeout(heavy,0); }catch(e){ setTimeout(heavy,0); } }
+      /* المركزية: لا تُعرض ولا تُحمّل إلا بعد فتحها */
+      try{
+        var cs=document.getElementById('centralScreen');
+        var centralVisible=cs && cs.style.display==='block';
+        if(centralVisible){
+          if(typeof renderCentral==='function') renderCentral();
+          if(typeof renderCentralGroups==='function') renderCentralGroups();
+        }
+      }catch(e){}
       try{ if(typeof hqRenderAll==='function' && document.getElementById('hqScreen') && document.getElementById('hqScreen').style.display!=='none') hqRenderAll(false); }catch(e){}
     }
 
@@ -12331,7 +12344,7 @@ function govRecompressDataUrl(dataUrl, maxDim, quality){
       clearTimeout(timer);
       try{
         var w = img.width, h = img.height;
-        var MAX = maxDim || 760;
+        var MAX = maxDim || 640;
         if(Math.max(w,h) > MAX){
           var r = MAX / Math.max(w,h);
           w = Math.round(w*r);
