@@ -2996,7 +2996,9 @@
               <div class="d-flex gap-2 flex-wrap align-items-center">
                 <input type="file" class="form-control w-auto" id="grpImportFile" accept=".xlsx,.xls">
                 <button type="button" class="btn btn-success" onclick="nrpImportUpdate()"><i class="fas fa-file-import"></i> استيراد التحديثات</button>
+                <button type="button" class="btn btn-warning" onclick="grpReplaceFromExcel()"><i class="fas fa-arrow-right-arrow-left"></i> استبدال المجموعة المحددة بهذا الملف</button>
               </div>
+              <div class="form-text mt-1">«استبدال المجموعة» يجعل عضوية المجموعة المختارة حالياً تساوي تماماً صفوف ملف Excel (يحدّث الأرقام والإحداثيات للبلاغات المطابقة ثم يضبط `reportIds` للمجموعة = أرقام الملف + يحدّث من/إلى من تواريخ الملف).</div>
               <div id="grpImportSummary" class="small mt-2"></div>
             </div>
             <div class="row g-3">
@@ -3319,7 +3321,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.122';
+    const APP_VERSION = '2026.11.08.123';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -10087,6 +10089,103 @@ function nrpImportUpdate(){
   };
   rd.onerror=function(){ showAlert('تعذّر قراءة الملف.','danger'); };
   rd.readAsArrayBuffer(inp.files[0]);
+}
+function grpReplaceFromExcel(){
+  var inp=document.getElementById('grpImportFile')||document.getElementById('nrpImportFile');
+  var sumEl=document.getElementById('grpImportSummary')||document.getElementById('nrpImportSummary');
+  if(!inp||!inp.files||!inp.files.length) return showAlert('اختر ملف التقرير المصحح (Excel) أولاً.','warning');
+  var gid=(typeof _grpSel!=='undefined')?_grpSel:'';
+  var g=gid?grpById(gid):null;
+  if(!g){
+    var all=grpAll();
+    if(all && all.length===1){ g=all[0]; gid=g.id; }
+    else if(all && all.length>1){ var cand=all.filter(function(x){return /منخفض/.test(String(x.name||''));})[0]; if(cand) g=cand, gid=cand.id; }
+  }
+  if(!g) return showAlert('اختر المجموعة المطلوب استبدالها أولاً من قائمة «المجموعات المحفوظة» على اليسار (مثل: منخفض 6-11-2026).','warning');
+  if(!confirm('سيتم جعل المجموعة «'+g.name+'» تساوي تماماً صفوف ملف Excel المحدد ('+(g.reportIds||[]).length+' بلاغاً حالياً). تحديث الأرقام/الإحداثيات + ضبط عضوية المجموعة + تواريخ من/إلى. هل أنت متأكد؟')) return;
+  var file=inp.files[0];
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      var raw=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+      var T=function(v){ return String(v==null?'':v).trim(); };
+      function parseDate(v){
+        if(v==null||v==='') return '';
+        if(typeof v==='number'){ var dt=new Date(Math.round((v-25569)*86400000)); return isNaN(dt.getTime())?'':dt.toISOString().slice(0,10); }
+        var s=T(v); var m=/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/.exec(s);
+        if(m) return (+m[3])+'-'+String(+m[2]).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0');
+        var m2=/(\d{4})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})/.exec(s);
+        if(m2) return (+m2[1])+'-'+String(+m2[2]).padStart(2,'0')+'-'+String(+m2[3]).padStart(2,'0');
+        return '';
+      }
+      function parseCoords(v){
+        if(v==null||v==='') return {lon:'',lat:''};
+        var parts=String(v).split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
+        if(parts.length<2) return {lon:'',lat:''};
+        var a=parseFloat(parts[0]), b=parseFloat(parts[1]);
+        if(isNaN(a)||isNaN(b)) return {lon:'',lat:''};
+        if(a>=29.1&&a<=33.5&&b>=34.9&&b<=39.4){ var t=a; a=b; b=t; }
+        var f=function(x){ return String(Math.round(x*1e7)/1e7); };
+        return {lon:f(a),lat:f(b)};
+      }
+      function firstLine(s){ return T(s).split(/\n+/)[0]||''; }
+      function norm(s){ try{return normalizeArabic(T(s));}catch(err){return T(s);} }
+      var blocks=[], cur=null;
+      for(var i=0;i<raw.length;i++){
+        var row=raw[i]||[]; var a0=T(row[0]);
+        if(/مدير مديرية/.test(a0)) break;
+        if(/^\d+$/.test(a0)){ cur={seq:a0, dateRaw:row[2], reportNo:T(row[4]), typeRaw:row[5], team:T(row[7]), coordsRaw:row[21]}; blocks.push(cur); }
+      }
+      if(!blocks.length) return showAlert('لم يتم العثور على بلاغات في الملف.','danger');
+      var reports=getLS(LS_KEYS.reports,[]);
+      try{ localStorage.setItem('nrpImportBackup', JSON.stringify(reports)); }catch(err){}
+      var used={}, newIds=[], updated=0, renamed=0, skipped=[], dates=[];
+      blocks.forEach(function(b){
+        var isoDate=parseDate(b.dateRaw); if(isoDate) dates.push(isoDate);
+        var impNo=b.reportNo; var cr=parseCoords(b.coordsRaw); var validCoords=coordOk(cr.lon,cr.lat);
+        if(!impNo){ skipped.push('صف '+b.seq+': رقم فارغ'); return; }
+        var cand=null, i2, r;
+        for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(!used[r.id] && T(r.reportNumber)===impNo){ cand=r; break; } }
+        if(!cand && isoDate){
+          var keyType=norm(firstLine(b.typeRaw)), keyTeam=T(b.team);
+          for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)!==keyType) continue; if(keyTeam && T(r.teamNo)!==keyTeam) continue; cand=r; break; }
+          if(!cand) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')!==isoDate) continue; if(norm(r.missionType)===keyType){ cand=r; break; } }
+          if(!cand && keyType) for(i2=0;i2<reports.length;i2++){ r=reports[i2]; if(used[r.id]) continue; if((r.reportDate||'')===isoDate){ cand=r; break; } }
+        }
+        if(!cand){
+          var nid=(function(){ var m=0; reports.forEach(function(x){ m=Math.max(m,(x.id||0)); }); return m+1; })();
+          cand={id:nid, reportNumber:impNo, reportDate:isoDate||new Date().toISOString().slice(0,10), missionType:firstLine(b.typeRaw), reportDescription:T(b.typeRaw).split(/\n+/).slice(1).join(' '), teamNo:T(b.team), staff:[], vehicles:[], duration:'00:00 ساعة', startTime:'', endTime:'', weather:'', reporter:'', reportMethod:'', reporterPhone:'', location:'', actionsTaken:'', responseSpeed:'', workMode:'ميداني', status:'منجز', createdAt:new Date().toISOString(), imported:true};
+          if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
+          reports.push(cand); skipped.push('بلاغ '+impNo+' (جديد — أُضيف من الملف)');
+        } else {
+          if(T(cand.reportNumber)!==impNo){
+            var dup=false; for(i2=0;i2<reports.length;i2++){ if(reports[i2].id!==cand.id && T(reports[i2].reportNumber)===impNo){ dup=true; break; } }
+            if(dup){ skipped.push('بلاغ '+b.seq+': الرقم '+impNo+' مكرر'); used[cand.id]=1; return; }
+            cand.reportNumber=impNo; renamed++;
+          }
+          if(validCoords){ cand.longitude=cr.lon; cand.latitude=cr.lat; }
+        }
+        used[cand.id]=1; newIds.push(cand.id); updated++;
+      });
+      var minD=dates.length?dates.sort()[0]:'', maxD=dates.length?dates.sort()[dates.length-1]:'';
+      var fields={reportIds:newIds};
+      if(minD) fields.from=minD; if(maxD) fields.to=maxD;
+      grpUpdate(g.id, fields);
+      setLS(LS_KEYS.reports, reports);
+      if(typeof _grpSel!=='undefined') _grpSel=g.id;
+      try{ grpRender(); }catch(err){}
+      try{ refreshReportsUI(); }catch(err){}
+      try{ nrpRender(); }catch(err){}
+      var msg='تم استبدال المجموعة «'+g.name+'» — '+updated+' بلاغ من ملف Excel.';
+      if(renamed) msg+=' ('+renamed+' رقم جديد)';
+      if(skipped.length) msg+=' ملاحظات: '+skipped.join(' | ');
+      showAlert(msg, skipped.length?'warning':'success');
+      if(sumEl) sumEl.innerHTML='<b>'+updated+'</b> بلاغ في المجموعة «'+esc(g.name)+'»'+(minD?' — من '+minD+' إلى '+maxD:'')+'.';
+      inp.value='';
+    }catch(err){ showAlert('تعذّر قراءة الملف: '+err.message,'danger'); }
+  };
+  rd.readAsArrayBuffer(file);
 }
 function nrpPrint(){
   var rs=nrpReports(); if(!rs.length) return showAlert('لا توجد بلاغات ضمن النطاق المحدد.','warning');
