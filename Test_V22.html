@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://touarea-api.ahmadalzan92.workers.dev https://fonts.googleapis.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://touarea-api.ahmadalzan92.workers.dev https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com blob:; worker-src 'self' blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>نظام إدارة بلاغات الحوادث - محافظة مأدبا</title>
 
@@ -2152,6 +2152,7 @@
   <div class="container main-container">
     <ul class="nav nav-tabs" id="myTab" role="tablist">
       <li class="nav-item" role="presentation"><button class="nav-link active" id="report-tab" data-bs-toggle="tab" data-bs-target="#report" type="button" role="tab"><i class="fas fa-file-pen"></i> نموذج البلاغ</button></li>
+      <li class="nav-item" role="presentation"><button class="nav-link" id="moImport-tab" data-bs-toggle="tab" data-bs-target="#moImport" type="button" role="tab" onclick="moOnShow()"><i class="fas fa-route"></i> إنشاء بلاغات من أوامر الحركة</button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" id="staff-tab" data-bs-toggle="tab" data-bs-target="#staff" type="button" role="tab"><i class="fas fa-users-gear"></i> إدارة الكوادر</button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" id="vehicles-tab" data-bs-toggle="tab" data-bs-target="#vehicles" type="button" role="tab"><i class="fas fa-truck"></i> إدارة المركبات</button></li>
       <li class="nav-item" role="presentation"><button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab"><i class="fas fa-clock-rotate-left"></i> سجل البلاغات</button></li>
@@ -2462,6 +2463,172 @@
                 <button type="button" class="btn btn-outline-secondary d-none" id="cancelEditReportBtn" onclick="cancelEditReport()"><i class="fas fa-xmark"></i> إلغاء التعديل</button>
               </div>
             </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- إنشاء بلاغات من أوامر الحركة -->
+      <div class="tab-pane fade" id="moImport" role="tabpanel">
+        <style>
+          #moImport .mo-table{min-width:1600px}
+          #moImport .mo-table td,#moImport .mo-table th{vertical-align:middle}
+          #moImport .mo-table .form-control,#moImport .mo-table .form-select{min-width:88px;font-size:.78rem;padding:.2rem .35rem}
+          #moImport .mo-table input[type="date"],#moImport .mo-table input[type="time"]{min-width:118px}
+          #moImport .mo-num{white-space:nowrap;font-family:Consolas,monospace;font-size:.78rem}
+          #moImport .mo-table thead th{position:sticky;top:0;z-index:2;background:#eef3f8!important}
+          #moImport .mo-badge-ok{background:#e7f6ec;color:#1e7b3c}
+          #moImport .mo-badge-dup{background:#fff3cd;color:#8a6d00}
+          #moImport .mo-badge-bad{background:#fde2e0;color:#b3261e}
+          #moImport .mo-help{font-size:.82rem}
+        </style>
+        <div class="card mt-4">
+          <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><i class="fas fa-route"></i> إنشاء بلاغات من أوامر الحركة</span>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="moDownloadTemplate()"><i class="fas fa-download"></i> تحميل قالب Excel</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" onclick="moRevertLastImport()"><i class="fas fa-rotate-left"></i> التراجع عن آخر استيراد</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" onclick="moReset()"><i class="fas fa-eraser"></i> تفريغ الشاشة</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="alert alert-info small mb-3">
+              <b><i class="fas fa-circle-info"></i> كيف يعمل؟</b>
+              ارفع تقرير أوامر الحركة (Excel هو الأدق، ويدعم أيضاً PDF والصور كنص قابل للمراجعة)، ثم راجع المعاينة وعدّل ما يلزم، وأخيراً أضف البلاغات المحددة دفعة واحدة. يُنشأ لكل أمر حركة بلاغ مستقل بنفس حقول وتنسيق بلاغات النظام، ويُمنح رقماً تسلسلياً تلقائياً حسب سنة تاريخ الانطلاق.
+            </div>
+
+            <div class="import-section">
+              <h5 class="section-title">1) ملف أوامر الحركة</h5>
+              <div class="row g-2 align-items-end">
+                <div class="col-lg-8">
+                  <label class="form-label">اختر ملف Excel أو PDF أو صورة</label>
+                  <input type="file" class="form-control" id="moFileInput" accept=".xlsx,.xls,.csv,.pdf,.PDF,image/*">
+                  <div class="form-text">Excel: .xlsx / .xls / .csv — PDF والصور: يُستخرج النص للمراجعة والتعديل قبل الإنشاء.</div>
+                </div>
+                <div class="col-lg-4 d-flex gap-2">
+                  <button type="button" class="btn btn-primary flex-fill" id="moAnalyzeBtn" onclick="moAnalyzeFile()"><i class="fas fa-magnifying-glass-chart"></i> تحليل الملف</button>
+                  <button type="button" class="btn btn-outline-secondary" onclick="moTogglePaste()"><i class="fas fa-paste"></i> لصق يدوي</button>
+                </div>
+              </div>
+              <div id="moPasteBox" class="mt-3 d-none">
+                <label class="form-label">الصق صفوف أوامر الحركة (من Excel أو نص PDF/OCR)</label>
+                <textarea class="form-control" id="moPasteText" rows="7" dir="auto" placeholder="مثال: 1580045 | 5-18846 | بكر سالم عبدالله السنيد | 2026-12-03 | 17:30 | 21:57 | جولة تفقدية | مغلق | فراس العبابسة | محافظة مادبا - ماعين - اللبة | (35.7602745, 31.6904425) | رئيس القسم/ عبدالله محمد الدعامسة"></textarea>
+                <div class="form-text">يمكن لصق نسخ مباشر من Excel (أعمدة مفصولة بـ Tab)، أو سطر لكل أمر بالترتيب: الرقم التعريفي | رقم اللوحة | اسم السائق | تاريخ البداية | وقت البداية | وقت النهاية | الغرض | الحالة | المرافقين | عنوان الوجهة | الإحداثيات | المنشئ</div>
+                <button type="button" class="btn btn-sm btn-primary mt-2" onclick="moAnalyzePasted()"><i class="fas fa-play"></i> تحليل النص</button>
+              </div>
+              <div id="moStatus" class="mt-2"></div>
+            </div>
+
+            <div class="import-section mt-3">
+              <h5 class="section-title">2) خيارات إنشاء البلاغات</h5>
+              <div class="row g-2">
+                <div class="col-md-3">
+                  <label class="form-label">الحالة الجوية</label>
+                  <select class="form-select" id="moWeather">
+                    <option value="☀️ صافي">☀️ صافي</option>
+                    <option value="🌤️ غائم جزئياً">🌤️ غائم جزئياً</option>
+                    <option value="☁️ غائم">☁️ غائم</option>
+                    <option value="🌧️ أمطار خفيفة">🌧️ أمطار خفيفة</option>
+                    <option value="🌧️🌧️ أمطار متوسطة">🌧️🌧️ أمطار متوسطة</option>
+                    <option value="⛈️ أمطار رعدية">⛈️ أمطار رعدية</option>
+                    <option value="🌫️ ضباب">🌫️ ضباب</option>
+                    <option value="💨 غبار وأتربة">💨 غبار وأتربة</option>
+                    <option value="🌬️ رياح نشطة">🌬️ رياح نشطة</option>
+                    <option value="🌡️ حار">🌡️ حار</option>
+                    <option value="🌡️ حار نسبياً">🌡️ حار نسبياً</option>
+                    <option value="🌤️ معتدل">🌤️ معتدل</option>
+                    <option value="🌥️ لطيف">🌥️ لطيف</option>
+                    <option value="🥶 بارد">🥶 بارد</option>
+                    <option value="❄️ صقيع / ثلوج">❄️ صقيع / ثلوج</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">طريقة تقديم البلاغ</label>
+                  <input class="form-control" id="moMethod" list="moMethodList" value="أمر حركة">
+                  <datalist id="moMethodList">
+                    <option value="أمر حركة"></option>
+                    <option value="الواتس اب + اتصال هاتفي"></option>
+                    <option value="اتصال هاتفي"></option>
+                    <option value="حضوري"></option>
+                    <option value="البريد الإلكتروني"></option>
+                  </datalist>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">مقدم البلاغ الافتراضي</label>
+                  <input class="form-control" id="moReporter" value="غرفة عمليات الطوارئ">
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">هاتف المبلغ</label>
+                  <input class="form-control" id="moPhone" value="—">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label">الإجراءات المتخذة</label>
+                  <input class="form-control" id="moActions" value="تم تنفيذ أمر الحركة ومتابعة الرحلة وتسجيل بياناتها في النظام.">
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label">نوع العمل</label>
+                  <select class="form-select" id="moWorkMode"><option>ميداني</option><option>مكتبي</option></select>
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label">رقم الفرقة (اختياري)</label>
+                  <input class="form-control" id="moTeamNo">
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label">حالة الرحلات الفعالة</label>
+                  <select class="form-select" id="moActiveStatus" onchange="moRefreshActiveStatus()"><option>قيد التنفيذ</option><option>منجز</option></select>
+                </div>
+                <div class="col-md-3">
+                  <div class="form-check mt-4">
+                    <input class="form-check-input" type="checkbox" id="moSkipDuplicates" checked>
+                    <label class="form-check-label" for="moSkipDuplicates">تجاهل أوامر الحركة المكررة</label>
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <div class="form-check mt-4">
+                    <input class="form-check-input" type="checkbox" id="moUseCreator" checked>
+                    <label class="form-check-label" for="moUseCreator">استخدام «المنشئ» كمقدم البلاغ إن وُجد</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="moPreviewWrap" class="mt-3 d-none">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h5 class="section-title mb-0">3) معاينة البلاغات قبل الإضافة</h5>
+                <div class="d-flex gap-2 flex-wrap">
+                  <button type="button" class="btn btn-sm btn-outline-primary" onclick="moSelectAll(true)"><i class="fas fa-check-double"></i> تحديد الكل</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="moSelectAll(false)"><i class="fas fa-square"></i> إلغاء التحديد</button>
+                </div>
+              </div>
+              <div id="moSummary" class="alert alert-secondary py-2 small mb-2"></div>
+              <div class="table-responsive" style="max-height:62vh;overflow:auto;border:1px solid #cfd8e3;border-radius:.5rem">
+                <table class="table table-sm table-bordered table-hover align-middle mo-table mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th style="width:32px"><input class="form-check-input" type="checkbox" id="moAllChk" onchange="moSelectAll(this.checked)" title="تحديد الكل"></th>
+                      <th style="width:38px">#</th>
+                      <th style="width:150px">رقم البلاغ</th>
+                      <th style="width:135px">التاريخ</th>
+                      <th style="width:105px">من</th>
+                      <th style="width:105px">إلى</th>
+                      <th style="width:120px">أمر الحركة</th>
+                      <th style="width:150px">السائق</th>
+                      <th style="width:110px">اللوحة</th>
+                      <th style="width:160px">طبيعة المهمة</th>
+                      <th style="width:220px">الموقع</th>
+                      <th style="width:200px">المرافقون</th>
+                      <th style="width:115px">الحالة</th>
+                      <th style="width:90px">التحقق</th>
+                    </tr>
+                  </thead>
+                  <tbody id="moPreviewBody"></tbody>
+                </table>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
+                <button type="button" class="btn btn-success btn-lg" onclick="moAddSelected()"><i class="fas fa-file-circle-plus"></i> إضافة البلاغات المحددة دفعة واحدة</button>
+                <button type="button" class="btn btn-outline-danger" onclick="moRevertLastImport()"><i class="fas fa-rotate-left"></i> التراجع عن آخر استيراد</button>
+                <span id="moLastImportInfo" class="small text-muted"></span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -3326,7 +3493,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.11.08.129';
+    const APP_VERSION = '2026.12.05.130';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -12777,6 +12944,1011 @@ function govSecurityCheck(){
   }
 }
 setInterval(govSecurityCheck, 5*60*1000); // Check every 5 minutes
+
+</script>
+<script>
+/* ======================== إنشاء بلاغات من أوامر الحركة ======================== */
+/* هذا القسم مستقل تماماً عن نموذج البلاغ اليدوي، ويستخدم نفس نموذج بيانات البلاغ
+   ونفس دالة الطباعة buildReportHTML، ويضيف البلاغات دفعة واحدة إلى المفتاح نفسه. */
+
+const MO_BACKUP_KEY = 'moImportBackupV1';
+const MO_HEADER_ALIASES = {
+  id: ['الرقم التعريفي','رقم أمر الحركة','رقم امر الحركة','رقم الامر','رقم الأمر','المعرف','معرف الرحلة'],
+  plate: ['رقم اللوحة','رقم المركبة','اللوحة','لوحة المركبة'],
+  driver: ['اسم السائق','السائق','اسم الكادر','اسم الموظف'],
+  status: ['الحالة','حالة الرحلة','حالة أمر الحركة'],
+  created: ['وقت الانشاء','وقت الإنشاء','تاريخ الانشاء','تاريخ الإنشاء'],
+  departure: ['وقت الانطلاق','وقت البدء','وقت بدء الرحلة','تاريخ الانطلاق'],
+  arrival: ['وقت الوصول','وقت الوصول الفعلي'],
+  close: ['وقت الإغلاق','وقت الاغلاق','وقت الانتهاء','وقت الإنهاء','وقت الاغلاق'],
+  purpose: ['الغرض من الرحلة','الغرض','طبيعة المهمة','الغرض من الحركة'],
+  companions: ['المرافقين','المرافقون','المرافق'],
+  coords: ['الوجهات','الإحداثيات','الاحداثيات'],
+  addresses: ['عناوين الوجهات','العناوين','عناوين الوجهة'],
+  creator: ['المنشئ','منشئ أمر الحركة'],
+  type: ['النوع','نوع الرحلة'],
+  notes: ['الملاحظات','ملاحظات'],
+  org: ['المؤسسة','الجهة'],
+  branch: ['الفرع','المديرية']
+};
+
+let MO_ROWS = [];
+let MO_BUSY = false;
+let _MO_ALIAS_CACHE = null;
+
+function moEl(id){ return document.getElementById(id); }
+function moPad(n){ return String(n).padStart(2,'0'); }
+function moClean(v){ return String(v==null?'':v).replace(/\s+/g,' ').trim(); }
+function moCode(){ try{ return (typeof ACTIVE_DIR!=='undefined' && ACTIVE_DIR && ACTIVE_DIR.code) ? ACTIVE_DIR.code : 'MAD'; }catch(e){ return 'MAD'; } }
+
+function moShowStatus(html,type){
+  const box=moEl('moStatus'); if(!box) return;
+  const cls = type==='danger' ? 'alert-danger' : (type==='warning' ? 'alert-warning' : (type==='info' ? 'alert-info' : 'alert-success'));
+  box.className = 'alert '+cls+' py-2 small mt-2 mb-0';
+  box.innerHTML = html;
+}
+
+function moNormHeader(h){
+  return normalizeArabic(String(h==null?'':h)).replace(/[^\u0600-\u06FFa-z0-9]/g,'');
+}
+function moAliasMap(){
+  if(_MO_ALIAS_CACHE) return _MO_ALIAS_CACHE;
+  const map = {};
+  Object.keys(MO_HEADER_ALIASES).forEach(function(field){
+    (MO_HEADER_ALIASES[field]||[]).forEach(function(alias){
+      const k = moNormHeader(alias);
+      if(k && !map[k]) map[k] = field;
+    });
+  });
+  _MO_ALIAS_CACHE = map;
+  return map;
+}
+function moFindHeaderRow(matrix){
+  if(!matrix || !matrix.length) return -1;
+  const max = Math.min(matrix.length, 25);
+  for(let i=0;i<max;i++){
+    const row = matrix[i] || [];
+    let hits = 0, idHit = false;
+    row.forEach(function(c){
+      const f = moAliasMap()[moNormHeader(c)];
+      if(f){ hits++; if(f==='id') idHit = true; }
+    });
+    if(idHit && hits >= 3) return i;
+  }
+  for(let i=0;i<max;i++){
+    const row = matrix[i] || [];
+    let hits = 0;
+    row.forEach(function(c){ if(moAliasMap()[moNormHeader(c)]) hits++; });
+    if(hits >= 4) return i;
+  }
+  return -1;
+}
+function moMapColumns(headerRow){
+  const cols = {};
+  (headerRow||[]).forEach(function(c,idx){
+    const f = moAliasMap()[moNormHeader(c)];
+    if(f && cols[f] == null) cols[f] = idx;
+  });
+  return cols;
+}
+function moGetCell(row, cols, field){
+  const i = cols[field];
+  if(i == null || i < 0) return '';
+  return row[i] == null ? '' : row[i];
+}
+
+/* ------------------------ قراءة التواريخ والأوقات ------------------------ */
+function moParseDateTime(v){
+  const out = {date:'', time:''};
+  if(v == null || v === '') return out;
+
+  if(v instanceof Date && !isNaN(v.getTime())){
+    out.date = v.getFullYear()+'-'+moPad(v.getMonth()+1)+'-'+moPad(v.getDate());
+    out.time = moPad(v.getHours())+':'+moPad(v.getMinutes());
+    return out;
+  }
+
+  if(typeof v === 'number' && isFinite(v)){
+    if(v > 0 && v < 1){ // جزء من اليوم (وقت فقط)
+      let mins = Math.round(v*24*60) % 1440;
+      out.time = moPad(Math.floor(mins/60))+':'+moPad(mins%60);
+      return out;
+    }
+    const d = new Date(Date.UTC(1899,11,30) + Math.round(v*86400000));
+    if(!isNaN(d.getTime())){
+      out.date = d.getUTCFullYear()+'-'+moPad(d.getUTCMonth()+1)+'-'+moPad(d.getUTCDate());
+      out.time = moPad(d.getUTCHours())+':'+moPad(d.getUTCMinutes());
+    }
+    return out;
+  }
+
+  let s = moClean(v).replace(/[\u200e\u200f]/g,'');
+  if(!s) return out;
+
+  // ISO: YYYY-MM-DD[ HH:MM[:SS]]
+  let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm|ص|م)?)?/.exec(s);
+  if(m){
+    out.date = m[1]+'-'+moPad(+m[2])+'-'+moPad(+m[3]);
+    if(m[4] != null){
+      let h = +m[4]; const mi = +m[5]; const ap = String(m[7]||'').toLowerCase();
+      if(ap === 'pm' || ap === 'م'){ if(h < 12) h += 12; }
+      else if(ap === 'am' || ap === 'ص'){ if(h === 12) h = 0; }
+      if(h >= 0 && h <= 23 && mi >= 0 && mi <= 59) out.time = moPad(h)+':'+moPad(mi);
+    }
+    return out;
+  }
+
+  // D/M/YYYY أو M/D/YYYY — نفضّل يوم/شهر (السياق الأردني)، مع تصحيح تلقائي عند تجاوز 12
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm|ص|م)?)?/.exec(s);
+  if(m){
+    let a = +m[1], b = +m[2], y = +m[3];
+    if(y < 100) y += 2000;
+    let day, mon;
+    if(a > 12){ day = a; mon = b; }
+    else if(b > 12){ mon = a; day = b; }
+    else { day = a; mon = b; }
+    if(mon >= 1 && mon <= 12 && day >= 1 && day <= 31){
+      out.date = y+'-'+moPad(mon)+'-'+moPad(day);
+      if(m[4] != null){
+        let h = +m[4]; const mi = +m[5]; const ap = String(m[7]||'').toLowerCase();
+        if(ap === 'pm' || ap === 'م'){ if(h < 12) h += 12; }
+        else if(ap === 'am' || ap === 'ص'){ if(h === 12) h = 0; }
+        if(h >= 0 && h <= 23 && mi >= 0 && mi <= 59) out.time = moPad(h)+':'+moPad(mi);
+      }
+      return out;
+    }
+  }
+
+  // وقت فقط
+  m = /(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|am|pm|ص|م)?/.exec(s);
+  if(m && !/\d[-\/.]\d/.test(s)){
+    let h = +m[1]; const mi = +m[2]; const ap = String(m[4]||'').toLowerCase();
+    if(ap === 'pm' || ap === 'م'){ if(h < 12) h += 12; }
+    else if(ap === 'am' || ap === 'ص'){ if(h === 12) h = 0; }
+    if(h >= 0 && h <= 23 && mi >= 0 && mi <= 59) out.time = moPad(h)+':'+moPad(mi);
+  }
+  return out;
+}
+
+function moHM(t){
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t||''));
+  if(!m) return null;
+  const h = +m[1], mi = +m[2];
+  if(h > 23 || mi > 59) return null;
+  return h*60+mi;
+}
+function moAddMinutes(t, mins){
+  const base = moHM(t);
+  if(base == null) return '';
+  let total = (base + mins) % 1440;
+  if(total < 0) total += 1440;
+  return moPad(Math.floor(total/60))+':'+moPad(total%60);
+}
+function moDuration(start,end){
+  const s = moHM(start), e = moHM(end);
+  if(s == null || e == null) return '';
+  let d = e - s;
+  if(d < 0) d += 1440;
+  return moPad(Math.floor(d/60))+':'+moPad(d%60)+' ساعة';
+}
+
+/* ------------------------ استخراج الوجهات والإحداثيات والمرافقين ------------------------ */
+function moSplitDestinations(v){
+  let s = moClean(v);
+  if(!s) return [];
+  let parts;
+  if(/\)\s*,/.test(s)){
+    parts = s.split(/\)\s*,\s*\(/);
+  }else{
+    parts = s.split(/\r?\n|\s*\|\s*/);
+  }
+  return parts.map(function(p){
+    return moClean(String(p||'').replace(/^\(+/,'').replace(/\)+$/,''));
+  }).filter(Boolean);
+}
+function moFirstCoord(v){
+  const s = String(v==null?'':v);
+  let m;
+  const re = /\(\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*\)/g;
+  while((m = re.exec(s))){
+    const a = parseFloat(m[1]), b = parseFloat(m[2]);
+    if(typeof coordOk === 'function' && coordOk(a,b)) return {lon:String(a), lat:String(b)};
+    if(typeof coordOk === 'function' && coordOk(b,a)) return {lon:String(b), lat:String(a)};
+  }
+  const re2 = /(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/g;
+  while((m = re2.exec(s))){
+    const a = parseFloat(m[1]), b = parseFloat(m[2]);
+    if(typeof coordOk === 'function' && coordOk(a,b)) return {lon:String(a), lat:String(b)};
+    if(typeof coordOk === 'function' && coordOk(b,a)) return {lon:String(b), lat:String(a)};
+  }
+  return null;
+}
+function moParseCompanions(v){
+  let s = moClean(Array.isArray(v) ? v.join(' / ') : v);
+  if(!s) return [];
+  if(/^(نفسه|لا|لا يوجد|-|—)$/.test(s)) return [];
+
+  // إزالة الأقواس أولاً حتى لا تنكسر الأسماء التي تحتوي / داخلها
+  s = s.replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ').trim();
+  if(!s) return [];
+
+  const orgOnly = /^(رئيس القسم|القسم الفني|قسم .+|ورشة .+|مديرية .+|وزارة .+|تامين الموظفين|تأمين الموظفين|ورشة الصيانة|ورشة السلامة المرورية)$/i;
+  const parts = s.split(/\s*[\/,،+]\s*/).map(moClean).filter(Boolean);
+  const out = [];
+  parts.forEach(function(p){
+    if(!p || p.length < 2) return;
+    if(/^(نفسه|لا|لا يوجد|-|—)$/.test(p)) return;
+    if(orgOnly.test(p)) return;
+    out.push(p);
+  });
+
+  if(!out.length){
+    const cleaned = moClean(s);
+    if(cleaned && !orgOnly.test(cleaned)) out.push(cleaned);
+  }
+
+  const seen = new Set();
+  return out.filter(function(x){
+    const k = normalizeArabic(x);
+    if(!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/* ------------------------ بناء صف من بيانات خام ------------------------ */
+function moMapStatus(v){
+  const s = normalizeArabic(String(v||''));
+  if(/مغلق|منجز|مكتمل|مكمل/.test(s)) return 'منجز';
+  if(/فعال|قيد|جاري|مستمر/.test(s)) return 'قيد التنفيذ';
+  if(/ملغ|مؤجل|معلق/.test(s)) return 'مؤجل';
+  return 'منجز';
+}
+function moIsActiveStatus(v){
+  return /فعال|قيد|جاري|مستمر/.test(normalizeArabic(String(v||'')));
+}
+function moRowFromRaw(raw){
+  raw = raw || {};
+  const dep = moParseDateTime(raw.departure);
+  const created = moParseDateTime(raw.created);
+  const arrival = moParseDateTime(raw.arrival);
+  const close = moParseDateTime(raw.close);
+
+  const date = dep.date || created.date || arrival.date || close.date;
+  let start = dep.time || created.time || arrival.time || close.time;
+  let end = close.time || arrival.time || created.time || '';
+
+  if(!date || !start) return null;
+  if(!end || end === start) end = moAddMinutes(start, 60);
+
+  const purpose = moClean(raw.purpose);
+  const addresses = moSplitDestinations(raw.addresses);
+  const coords = moFirstCoord(raw.coords);
+  let loc = addresses[0] || '';
+  if(loc.length > 190) loc = loc.slice(0,190)+'…';
+
+  return {
+    sel: true,
+    date: date,
+    start: start,
+    end: end,
+    movementOrder: moClean(raw.id),
+    driver: moClean(raw.driver),
+    plate: moClean(raw.plate),
+    vehicleTypeRaw: moClean(raw.type),
+    mission: purpose || 'جولة تفقدية',
+    purpose: purpose,
+    companions: moParseCompanions(raw.companions),
+    addresses: addresses,
+    location: loc,
+    lon: coords ? coords.lon : '',
+    lat: coords ? coords.lat : '',
+    status: moMapStatus(raw.status),
+    active: moIsActiveStatus(raw.status),
+    creator: moClean(raw.creator),
+    notes: moClean(raw.notes),
+    org: moClean(raw.org),
+    branch: moClean(raw.branch),
+    reportNumber: '',
+    imported: false,
+    importedNumber: '',
+    duplicate: false
+  };
+}
+
+function moRowsFromMatrix(matrix){
+  if(!matrix || !matrix.length) return [];
+  const hi = moFindHeaderRow(matrix);
+  if(hi < 0) return [];
+  const cols = moMapColumns(matrix[hi]);
+  if(cols.driver == null && cols.id == null) return [];
+  const rows = [];
+  for(let i=hi+1;i<matrix.length;i++){
+    const rawRow = matrix[i] || [];
+    if(!rawRow.some(function(c){ return c != null && String(c).trim() !== ''; })) continue;
+    const raw = {};
+    Object.keys(cols).forEach(function(f){ raw[f] = moGetCell(rawRow, cols, f); });
+    if(/الرقم التعريفي|اسم السائق/.test(String(raw.id||'')+' '+String(raw.driver||''))) continue;
+    const r = moRowFromRaw(raw);
+    if(r) rows.push(r);
+  }
+  return rows;
+}
+
+function moRowsFromDelimited(matrix){
+  const rows = [];
+  matrix.forEach(function(r){
+    if(!r || !r.some(function(c){ return moClean(c) !== ''; })) return;
+    const get = function(i){ return i < r.length ? moClean(r[i]) : ''; };
+    const id = get(0), plate = get(1), driver = get(2), date = get(3), start = get(4), end = get(5);
+    const purpose = get(6), status = get(7), comps = get(8), dest = get(9), coords = get(10), creator = get(11);
+    if(/الرقم التعريفي|رقم اللوحة/.test(id)) return;
+    const hasDateInStart = /\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(start);
+    const hasDateInEnd = /\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}/.test(end);
+    const rr = moRowFromRaw({
+      id: id, plate: plate, driver: driver,
+      departure: hasDateInStart ? start : ((date ? date+' ' : '')+start),
+      close: hasDateInEnd ? end : ((date && end ? date+' ' : '')+end),
+      purpose: purpose, status: status, companions: comps,
+      addresses: dest, coords: coords, creator: creator
+    });
+    if(rr) rows.push(rr);
+  });
+  return rows;
+}
+
+function moRowsFromText(lines){
+  const rows = [];
+  const text = lines.join('\n');
+  const recRe = /(?:^|\n)\s*(\d{5,10})\s+([0-9]{1,3}-[0-9]{3,6})\s+([^\n]+)/g;
+  let m;
+  while((m = recRe.exec(text))){
+    const block = m[0];
+    const times = [];
+    const tre = /(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|ص|م)?)/gi;
+    let t;
+    while((t = tre.exec(block))) times.push(t[1]);
+    const names = block.match(/[\u0600-\u06FF][\u0600-\u06FF\s\.]{4,70}/g) || [];
+    let driver = '';
+    for(let i=0;i<names.length;i++){
+      const nm = moClean(names[i]);
+      if(nm.length >= 5 && !/الحالة|الغرض|الوقت|المنشئ|وزارة|مديرية|محافظة|تاريخ/.test(nm)){ driver = nm; break; }
+    }
+    const rr = moRowFromRaw({
+      id: m[1], plate: m[2], driver: driver,
+      departure: times[0] || '', close: times[1] || times[0] || '',
+      purpose: '', status: '', companions: '', addresses: '', coords: '', creator: ''
+    });
+    if(rr) rows.push(rr);
+  }
+  return rows;
+}
+
+function moParseFlexibleText(text){
+  const lines = String(text||'').split(/\r?\n/).map(function(l){ return l.replace(/\s+$/,''); }).filter(function(l){ return l.trim() !== ''; });
+  if(!lines.length) return [];
+
+  const delim = lines.some(function(l){ return l.indexOf('\t') > -1; }) ? '\t'
+    : (lines.some(function(l){ return l.indexOf('|') > -1; }) ? '|'
+    : (lines.some(function(l){ return l.indexOf(';') > -1; }) ? ';' : null));
+
+  if(delim){
+    const matrix = lines.map(function(l){ return l.split(delim).map(function(c){ return c.trim(); }); });
+    const hi = moFindHeaderRow(matrix);
+    if(hi >= 0){
+      const rows = moRowsFromMatrix(matrix);
+      if(rows.length) return rows;
+    }
+    const minLen = Math.min.apply(null, matrix.map(function(r){ return r.length; }));
+    if(minLen >= 6) return moRowsFromDelimited(matrix);
+  }
+
+  return moRowsFromText(lines);
+}
+
+/* ------------------------ الترقيم والتحقق والتكرار ------------------------ */
+function moCompareRows(a,b){
+  const ka = String(a.date||'')+' '+String(a.start||'');
+  const kb = String(b.date||'')+' '+String(b.start||'');
+  return ka.localeCompare(kb);
+}
+function moRowIssues(r){
+  const issues = [];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||''))) issues.push('تاريخ غير صالح');
+  if(moHM(r.start) == null) issues.push('وقت بداية غير صالح');
+  if(moHM(r.end) == null) issues.push('وقت نهاية غير صالح');
+  if(!moClean(r.driver)) issues.push('اسم السائق مطلوب');
+  return issues;
+}
+function moRowValid(r){ return moRowIssues(r).length === 0; }
+
+function moRecomputeNumbersFor(list){
+  const code = moCode();
+  const max = {};
+  const re = new RegExp('^'+code+'-(\\d{4})-(\\d+)$');
+  getLS(LS_KEYS.reports, []).forEach(function(r){
+    const m = re.exec(String((r&&r.reportNumber)||'').trim());
+    if(m){ max[m[1]] = Math.max(max[m[1]]||0, +m[2]); }
+  });
+  (list||[]).slice().sort(moCompareRows).forEach(function(r){
+    const y = String(r.date||'').slice(0,4) || String(new Date().getFullYear());
+    max[y] = (max[y]||0)+1;
+    r.reportNumber = code+'-'+y+'-'+String(max[y]).padStart(4,'0');
+  });
+}
+function moRecomputeNumbers(){
+  MO_ROWS.forEach(function(r){ if(!r.imported) r.reportNumber = ''; });
+  moRecomputeNumbersFor(MO_ROWS.filter(function(r){ return r.sel && !r.imported && moRowValid(r); }));
+}
+function moExistingMovementKeys(){
+  const set = new Set();
+  getLS(LS_KEYS.reports, []).forEach(function(r){
+    if(r && r.movementOrder) set.add(normalizeArabic(r.movementOrder));
+    ((r && r.staff)||[]).forEach(function(s){
+      if(s && s.movementOrder) set.add(normalizeArabic(s.movementOrder));
+    });
+  });
+  return set;
+}
+function moMarkDuplicates(){
+  const existing = moExistingMovementKeys();
+  const seen = new Set();
+  MO_ROWS.forEach(function(r){
+    const k = normalizeArabic(r.movementOrder||'');
+    r.duplicate = !!k && (existing.has(k) || seen.has(k));
+    if(k) seen.add(k);
+  });
+}
+
+/* ------------------------ البحث في قواعد الكادر والمركبات ------------------------ */
+function moFindStaff(name){
+  const q = normalizeArabic(name);
+  if(!q) return null;
+  const db = getLS(LS_KEYS.staff, []);
+  let st = db.find(function(s){ return normalizeArabic(s.name||'') === q; });
+  if(!st && typeof samePersonName === 'function'){
+    const cands = db.filter(function(s){ return samePersonName(name, s.name); });
+    if(cands.length === 1) st = cands[0];
+  }
+  return st || null;
+}
+function moFindVehicleType(plate){
+  const p = moClean(plate);
+  if(!p) return '';
+  const vehicles = getLS(LS_KEYS.vehicles, []);
+  const v = vehicles.find(function(x){ return moClean(x.number) === p; });
+  return v ? (v.type||'') : '';
+}
+
+/* ------------------------ بناء البلاغ النهائي ------------------------ */
+function moBuildDescription(row){
+  const parts = [];
+  if(row.movementOrder) parts.push('أمر حركة رقم '+row.movementOrder);
+  if(row.purpose) parts.push('الغرض: '+row.purpose);
+  if(row.plate) parts.push('المركبة: '+row.plate);
+  if(row.branch) parts.push('الجهة: '+row.branch);
+  if(row.addresses && row.addresses.length){
+    parts.push('عدد الوجهات: '+row.addresses.length);
+    const list = row.addresses.slice(0,3).map(function(a){ return a.length > 120 ? (a.slice(0,120)+'…') : a; });
+    parts.push('الوجهات: '+list.join(' | ')+(row.addresses.length > 3 ? ' …' : ''));
+  }
+  if(row.notes) parts.push('ملاحظات: '+row.notes);
+  let s = parts.join(' — ');
+  if(s.length > 900) s = s.slice(0,900)+'…';
+  return s || ('بلاغ من أمر حركة'+(row.movementOrder ? (' رقم '+row.movementOrder) : ''));
+}
+function moBuildStaff(row){
+  const list = [];
+  const driverName = moClean(row.driver);
+  if(driverName){
+    const st = moFindStaff(driverName);
+    list.push({
+      staffId: (st && st.id) ? st.id : undefined,
+      name: driverName,
+      role: (st && (st.title || st.role)) || 'سائق',
+      number: (st && st.number != null) ? String(st.number) : '',
+      mode: 'ميداني',
+      vehicleNumber: row.plate || '',
+      vehicleType: moFindVehicleType(row.plate),
+      ownership: 'حكومي',
+      movementOrder: row.movementOrder || ''
+    });
+  }
+  (row.companions || []).forEach(function(n){
+    const nm = moClean(n);
+    if(!nm) return;
+    if(driverName && normalizeArabic(nm) === normalizeArabic(driverName)) return;
+    if(list.some(function(x){ return normalizeArabic(x.name) === normalizeArabic(nm); })) return;
+    const st = moFindStaff(nm);
+    list.push({
+      staffId: (st && st.id) ? st.id : undefined,
+      name: nm,
+      role: (st && (st.title || st.role)) || 'مرافق',
+      number: (st && st.number != null) ? String(st.number) : '',
+      mode: 'ميداني',
+      vehicleNumber: '',
+      vehicleType: '',
+      ownership: 'حكومي',
+      movementOrder: ''
+    });
+  });
+  return list;
+}
+function moReadOptions(){
+  const v = function(id){ const el = moEl(id); return el ? String(el.value||'').trim() : ''; };
+  return {
+    weather: v('moWeather') || '☀️ صافي',
+    method: v('moMethod') || 'أمر حركة',
+    reporter: v('moReporter') || 'غرفة عمليات الطوارئ',
+    phone: v('moPhone') || '—',
+    actions: v('moActions') || '—',
+    workMode: v('moWorkMode') || 'ميداني',
+    teamNo: v('moTeamNo'),
+    activeStatus: v('moActiveStatus') || 'قيد التنفيذ',
+    useCreator: !!(moEl('moUseCreator') && moEl('moUseCreator').checked)
+  };
+}
+function moBuildReport(row, num, opts){
+  const status = row.active ? (opts.activeStatus || 'قيد التنفيذ') : (row.status || 'منجز');
+  const reporter = (opts.useCreator && row.creator) ? row.creator : (opts.reporter || 'غرفة عمليات الطوارئ');
+  return {
+    reportNumber: num,
+    reportDate: row.date,
+    startTime: row.start,
+    endTime: row.end,
+    duration: moDuration(row.start, row.end),
+    weather: opts.weather,
+    missionType: moClean(row.mission) || 'جولة تفقدية',
+    reportDescription: moBuildDescription(row),
+    reporter: reporter,
+    reportMethod: opts.method,
+    reporterPhone: opts.phone,
+    location: row.location || (row.addresses && row.addresses[0]) || '—',
+    longitude: row.lon || '',
+    latitude: row.lat || '',
+    actionsTaken: opts.actions,
+    reportStatus: status,
+    status: status,
+    teamNo: opts.teamNo || '',
+    workMode: opts.workMode || 'ميداني',
+    responseSpeed: '',
+    dayKind: '',
+    staff: moBuildStaff(row),
+    attachments: [],
+    movementOrder: row.movementOrder || '',
+    importSource: 'movementOrders',
+    createdAt: new Date().toISOString()
+  };
+}
+
+/* ------------------------ المعاينة ------------------------ */
+function moUpdateSummary(){
+  const box = moEl('moSummary');
+  if(!box) return;
+  const total = MO_ROWS.length;
+  const imported = MO_ROWS.filter(function(r){ return r.imported; }).length;
+  const selected = MO_ROWS.filter(function(r){ return r.sel && !r.imported; });
+  const valid = selected.filter(moRowValid);
+  const dup = selected.filter(function(r){ return r.duplicate; }).length;
+  const invalid = selected.length - valid.length;
+  const nums = valid.map(function(r){ return r.reportNumber; }).filter(Boolean);
+  const range = nums.length ? (nums[0] + (nums.length > 1 ? (' ← '+nums[nums.length-1]) : '')) : '—';
+  let html = '<b>الإجمالي:</b> '+total+' · <b>المحدد:</b> '+selected.length+' · <b>صالح:</b> '+valid.length+' · <b>ناقص:</b> '+invalid;
+  if(dup) html += ' · <b class="text-warning-emphasis">مكرر:</b> '+dup;
+  if(imported) html += ' · <b class="text-success">تم استيراده:</b> '+imported;
+  html += '<br><b>أرقام البلاغات المتوقعة:</b> <span class="mo-num">'+esc(range)+'</span>';
+  if(dup) html += '<br><span class="text-warning-emphasis">سيتم تجاهل المكرر عند الإضافة إن كان خيار «تجاهل المكرر» مفعّلاً.</span>';
+  box.innerHTML = html;
+}
+function moReadBackup(){
+  try{
+    const raw = localStorage.getItem(rawLSKey(MO_BACKUP_KEY));
+    return raw ? JSON.parse(raw) : null;
+  }catch(e){ return null; }
+}
+function moWriteBackup(obj){
+  try{ localStorage.setItem(rawLSKey(MO_BACKUP_KEY), JSON.stringify(obj)); }catch(e){}
+}
+function moRenderLastImportInfo(){
+  const box = moEl('moLastImportInfo');
+  if(!box) return;
+  const b = moReadBackup();
+  if(b && b.ids && b.ids.length){
+    const when = b.at ? new Date(b.at).toLocaleString('ar-JO') : '';
+    box.innerHTML = '<i class="fas fa-clock-rotate-left"></i> آخر استيراد: '+(b.count||b.ids.length)+' بلاغاً'+(when ? (' — '+esc(when)) : '');
+  }else{
+    box.textContent = 'لا يوجد استيراد سابق يمكن التراجع عنه.';
+  }
+}
+function moRenderPreview(){
+  const body = moEl('moPreviewBody');
+  if(!body) return;
+  moRecomputeNumbers();
+  moMarkDuplicates();
+  const statusOpts = ['جديد','قيد التنفيذ','منجز','مؤجل'];
+  body.innerHTML = MO_ROWS.map(function(r,i){
+    const dis = r.imported ? ' disabled' : '';
+    const issues = moRowIssues(r);
+    const chk = r.sel ? ' checked' : '';
+    let state;
+    if(r.imported) state = '<span class="badge mo-badge-ok">تم الاستيراد</span>';
+    else if(r.duplicate) state = '<span class="badge mo-badge-dup" title="يوجد بلاغ سابق بنفس رقم أمر الحركة">مكرر</span>';
+    else if(issues.length) state = '<span class="badge mo-badge-bad" title="'+esc(issues.join('، '))+'">ناقص</span>';
+    else state = '<span class="badge bg-success-subtle text-success-emphasis">جاهز</span>';
+    const num = r.imported ? r.importedNumber : (r.reportNumber || '—');
+    return '<tr class="'+(r.imported ? 'table-success' : (r.duplicate ? 'table-warning' : ''))+'">'
+      + '<td class="text-center"><input class="form-check-input" type="checkbox"'+chk+(r.imported?' disabled':'')+' onchange="moToggleRow('+i+',this.checked)"></td>'
+      + '<td class="text-center">'+(i+1)+'</td>'
+      + '<td class="mo-num">'+esc(num)+'</td>'
+      + '<td><input type="date" class="form-control form-control-sm" value="'+esc(r.date)+'"'+dis+' onchange="moSetRowField('+i+',\'date\',this.value)"></td>'
+      + '<td><input type="time" class="form-control form-control-sm" value="'+esc(r.start)+'"'+dis+' onchange="moSetRowField('+i+',\'start\',this.value)"></td>'
+      + '<td><input type="time" class="form-control form-control-sm" value="'+esc(r.end)+'"'+dis+' onchange="moSetRowField('+i+',\'end\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" dir="ltr" value="'+esc(r.movementOrder)+'"'+dis+' oninput="moSetRowField('+i+',\'movementOrder\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" value="'+esc(r.driver)+'"'+dis+' oninput="moSetRowField('+i+',\'driver\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" dir="ltr" value="'+esc(r.plate)+'"'+dis+' oninput="moSetRowField('+i+',\'plate\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" value="'+esc(r.mission)+'"'+dis+' oninput="moSetRowField('+i+',\'mission\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" value="'+esc(r.location)+'"'+dis+' title="'+esc((r.addresses||[]).join(' | '))+'" oninput="moSetRowField('+i+',\'location\',this.value)"></td>'
+      + '<td><input type="text" class="form-control form-control-sm" value="'+esc((r.companions||[]).join(' / '))+'"'+dis+' oninput="moSetRowField('+i+',\'companions\',this.value)"></td>'
+      + '<td><select class="form-select form-select-sm"'+dis+' onchange="moSetRowField('+i+',\'status\',this.value)">'+statusOpts.map(function(s){ return '<option'+(s===r.status?' selected':'')+'>'+s+'</option>'; }).join('')+'</select></td>'
+      + '<td class="text-center">'+state+'</td>'
+      + '</tr>';
+  }).join('');
+
+  const all = moEl('moAllChk');
+  if(all){
+    const sel = MO_ROWS.filter(function(r){ return !r.imported; });
+    all.checked = sel.length > 0 && sel.every(function(r){ return r.sel; });
+  }
+  moUpdateSummary();
+  moRenderLastImportInfo();
+}
+
+function moToggleRow(i, checked){
+  const r = MO_ROWS[i];
+  if(!r || r.imported) return;
+  r.sel = !!checked;
+  moRecomputeNumbers();
+  moRenderPreview();
+}
+function moSelectAll(on){
+  MO_ROWS.forEach(function(r){ if(!r.imported) r.sel = !!on; });
+  moRecomputeNumbers();
+  moRenderPreview();
+}
+function moSetRowField(i, field, value){
+  const r = MO_ROWS[i];
+  if(!r || r.imported) return;
+  if(field === 'companions'){
+    r.companions = moParseCompanions(value);
+  }else if(field === 'date' || field === 'start' || field === 'end'){
+    r[field] = value;
+  }else{
+    r[field] = String(value==null?'':value).trim();
+  }
+  if(field === 'date' || field === 'start' || field === 'end'){
+    moRecomputeNumbers();
+    moRenderPreview();
+    return;
+  }
+  moMarkDuplicates();
+  moUpdateSummary();
+}
+function moRefreshActiveStatus(){
+  const el = moEl('moActiveStatus');
+  const v = el ? el.value : 'قيد التنفيذ';
+  MO_ROWS.forEach(function(r){ if(r.active) r.status = v; });
+  moRenderPreview();
+}
+function moOnShow(){
+  moRenderLastImportInfo();
+  const w = moEl('moPreviewWrap');
+  if(w && MO_ROWS.length) w.classList.remove('d-none');
+  if(!MO_ROWS.length) moRenderLastImportInfo();
+}
+
+/* ------------------------ تحليل الملفات ------------------------ */
+function moApplyRows(rows, sourceLabel){
+  MO_ROWS = (rows||[]).filter(Boolean);
+  if(!MO_ROWS.length){
+    moShowStatus('لم أستطع التعرف على صفوف أوامر حركة في المصدر. تأكد من وجود أعمدة مثل «الرقم التعريفي» و«اسم السائق» و«وقت الانطلاق»، أو استخدم «لصق يدوي».','warning');
+    const w = moEl('moPreviewWrap'); if(w) w.classList.add('d-none');
+    return false;
+  }
+  MO_ROWS.sort(moCompareRows);
+  moRecomputeNumbers();
+  moRenderPreview();
+  const w = moEl('moPreviewWrap'); if(w) w.classList.remove('d-none');
+  const withCoords = MO_ROWS.filter(function(r){ return r.lon && r.lat; }).length;
+  const dateFrom = MO_ROWS[0] ? MO_ROWS[0].date : '';
+  const dateTo = MO_ROWS[MO_ROWS.length-1] ? MO_ROWS[MO_ROWS.length-1].date : '';
+  moShowStatus('<b>تم تحليل '+MO_ROWS.length+' أمر حركة</b> من '+esc(sourceLabel||'المصدر')+'. الفترة: '+esc(dateFrom)+(dateTo && dateTo!==dateFrom ? (' ← '+esc(dateTo)) : '')+'. '
+    +(withCoords ? ('إحداثيات صالحة لـ '+withCoords+' بلاغاً.') : 'لا توجد إحداثيات صالحة — يمكن ضبطها لاحقاً من الخريطة.')
+    +' راجع المعاينة وعدّل ما يلزم قبل الإضافة.','success');
+  return true;
+}
+
+function moLoadScript(src){
+  return new Promise(function(resolve,reject){
+    const found = Array.prototype.slice.call(document.scripts).find(function(s){ return s.src === src; });
+    if(found){
+      if(found.dataset.loaded === '1') return resolve();
+      found.addEventListener('load', function(){ resolve(); });
+      found.addEventListener('error', function(){ reject(new Error('تعذّر تحميل المكتبة المطلوبة.')); });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = function(){ s.dataset.loaded = '1'; resolve(); };
+    s.onerror = function(){ reject(new Error('تعذّر تحميل: '+src)); };
+    document.head.appendChild(s);
+  });
+}
+
+async function moAnalyzeExcel(file){
+  if(!window.XLSX) throw new Error('مكتبة قراءة Excel غير محمّلة. تحقق من الاتصال بالإنترنت.');
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, {type:'array', cellDates:true});
+  let matrix = null;
+  for(let i=0;i<wb.SheetNames.length;i++){
+    const name = wb.SheetNames[i];
+    const ws = wb.Sheets[name];
+    if(!ws) continue;
+    const m = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true, dateNF:'yyyy-mm-dd hh:mm:ss'});
+    if(moFindHeaderRow(m) >= 0){ matrix = m; break; }
+  }
+  if(!matrix && wb.SheetNames.length){
+    matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:'', raw:true});
+  }
+  const rows = moRowsFromMatrix(matrix||[]);
+  return moApplyRows(rows, file.name);
+}
+
+async function moAnalyzePdf(file){
+  moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ استخراج النص من PDF…','info');
+  await moLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  if(!window.pdfjsLib) throw new Error('تعذّر تحميل قارئ PDF.');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({data:buf}).promise;
+  const lines = [];
+  const maxPages = Math.min(pdf.numPages, 20);
+  for(let p=1;p<=maxPages;p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const buckets = new Map();
+    (tc.items||[]).forEach(function(it){
+      if(!it.str || !it.str.trim()) return;
+      const y = Math.round(((it.transform && it.transform[5]) || 0)/4)*4;
+      if(!buckets.has(y)) buckets.set(y, []);
+      buckets.get(y).push(it);
+    });
+    Array.from(buckets.keys()).sort(function(a,b){ return b-a; }).forEach(function(y){
+      const arr = buckets.get(y).sort(function(a,b){
+        return ((a.transform && a.transform[4]) || 0) - ((b.transform && b.transform[4]) || 0);
+      });
+      const line = arr.map(function(it){ return it.str; }).join(' ').replace(/\s+/g,' ').trim();
+      if(line) lines.push(line);
+    });
+  }
+  if(pdf.numPages > maxPages){
+    lines.push('— تمت قراءة أول '+maxPages+' صفحات فقط —');
+  }
+  moHandleExtractedText(lines.join('\n'), 'PDF');
+}
+
+async function moAnalyzeImage(file){
+  moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ قراءة الصورة (OCR)… قد يستغرق دقيقة.','info');
+  await moLoadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  if(!window.Tesseract) throw new Error('تعذّر تحميل محرك OCR.');
+  const res = await window.Tesseract.recognize(file, 'ara+eng', {
+    logger: function(m){
+      if(m && m.status){
+        moShowStatus('<span class="spinner-border spinner-border-sm"></span> '+esc(m.status)+(m.progress ? (' — '+Math.round(m.progress*100)+'%') : ''),'info');
+      }
+    }
+  });
+  const text = (res && res.data && res.data.text) || '';
+  moHandleExtractedText(text, 'الصورة');
+}
+
+function moHandleExtractedText(text, label){
+  text = String(text||'').trim();
+  if(!text){
+    moShowStatus('لم يُستخرج أي نص من '+esc(label)+'. جرّب صورة أوضح أو استخدم ملف Excel.','warning');
+    return;
+  }
+  const ta = moEl('moPasteText');
+  const box = moEl('moPasteBox');
+  if(ta) ta.value = text;
+  if(box) box.classList.remove('d-none');
+  let rows = [];
+  try{ rows = moParseFlexibleText(text); }catch(e){ rows = []; }
+  if(rows && rows.length){
+    moApplyRows(rows, label);
+    moShowStatus('<b>تم استخراج '+rows.length+' صفاً تقريبياً من '+esc(label)+'.</b> راجع المعاينة والأعمدة بعناية، وصحّح أي خطأ قبل الإضافة. النص الخام متاح أيضاً في «لصق يدوي».','warning');
+  }else{
+    moShowStatus('تم استخراج النص من '+esc(label)+' لكن لم أتعرف على صفوف أوامر حركة منظمة. عدّل النص في مربع «لصق يدوي» ثم اضغط «تحليل النص»، أو استخدم قالب Excel.','warning');
+  }
+}
+
+async function moAnalyzeFile(){
+  if(MO_BUSY) return;
+  const input = moEl('moFileInput');
+  const file = input && input.files && input.files[0];
+  if(!file) return moShowStatus('اختر ملف أوامر الحركة أولاً.','warning');
+
+  MO_BUSY = true;
+  const btn = moEl('moAnalyzeBtn');
+  if(btn) btn.disabled = true;
+  try{
+    const name = (file.name||'').toLowerCase();
+    if(/\.(xlsx|xls|csv)$/.test(name)){
+      moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ قراءة ملف Excel…','info');
+      await moAnalyzeExcel(file);
+    }else if(/\.pdf$/.test(name)){
+      await moAnalyzePdf(file);
+    }else if(/^image\//.test(file.type||'') || /\.(png|jpe?g|webp|bmp|gif|tiff?)$/.test(name)){
+      await moAnalyzeImage(file);
+    }else{
+      moShowStatus('صيغة الملف غير مدعومة. استخدم Excel أو PDF أو صورة.','danger');
+    }
+  }catch(e){
+    console.error(e);
+    moShowStatus('تعذّر تحليل الملف: '+esc(e && e.message ? e.message : e),'danger');
+  }finally{
+    MO_BUSY = false;
+    if(btn) btn.disabled = false;
+  }
+}
+
+function moTogglePaste(){
+  const box = moEl('moPasteBox');
+  if(!box) return;
+  box.classList.toggle('d-none');
+  if(!box.classList.contains('d-none')){
+    const ta = moEl('moPasteText');
+    if(ta) ta.focus();
+  }
+}
+function moAnalyzePasted(){
+  const ta = moEl('moPasteText');
+  const text = ta ? ta.value : '';
+  if(!moClean(text)) return moShowStatus('الصق النص أولاً.','warning');
+  try{
+    const rows = moParseFlexibleText(text);
+    if(!rows.length){
+      moShowStatus('لم أتعرف على صفوف صالحة. تأكد من وجود تاريخ ووقت واسم سائق لكل أمر، أو استخدم الفاصل | بالترتيب المذكور.','warning');
+      return;
+    }
+    moApplyRows(rows, 'النص الملصق');
+  }catch(e){
+    moShowStatus('تعذّر تحليل النص: '+esc(e && e.message ? e.message : e),'danger');
+  }
+}
+
+/* ------------------------ الإضافة والتراجع والقالب ------------------------ */
+function moAddSelected(){
+  const selected = MO_ROWS.filter(function(r){ return r.sel && !r.imported; });
+  if(!selected.length) return showAlert('حدد أمر حركة واحداً على الأقل.','warning');
+  const valid = selected.filter(moRowValid);
+  if(!valid.length) return showAlert('لا توجد صفوف مكتملة (تاريخ/وقت/سائق). صحّح الصفوف الناقصة أولاً.','warning');
+
+  const skip = !!(moEl('moSkipDuplicates') && moEl('moSkipDuplicates').checked);
+  const existing = moExistingMovementKeys();
+  const seen = new Set();
+  const finalRows = [];
+  let skippedDup = 0;
+  const skippedInvalid = selected.length - valid.length;
+
+  valid.sort(moCompareRows).forEach(function(r){
+    const k = normalizeArabic(r.movementOrder||'');
+    if(skip && k && (existing.has(k) || seen.has(k))){ skippedDup++; return; }
+    if(k) seen.add(k);
+    finalRows.push(r);
+  });
+
+  if(!finalRows.length) return showAlert('كل الصفوف المحددة مكررة أو غير صالحة.','warning');
+  if(!confirm('سيتم إنشاء '+finalRows.length+' بلاغاً دفعة واحدة. هل تريد المتابعة؟')) return;
+
+  const opts = moReadOptions();
+  moRecomputeNumbersFor(finalRows);
+  const reports = getLS(LS_KEYS.reports, []);
+  const ids = [], nums = [];
+  finalRows.forEach(function(r){
+    const rep = moBuildReport(r, r.reportNumber, opts);
+    rep.id = nextId(reports);
+    reports.push(rep);
+    ids.push(rep.id);
+    nums.push(r.reportNumber);
+    r.imported = true;
+    r.importedNumber = r.reportNumber;
+    r.sel = false;
+  });
+
+  setLS(LS_KEYS.reports, reports);
+  moWriteBackup({at:new Date().toISOString(), ids:ids, numbers:nums, count:ids.length});
+
+  try{ refreshAllReportsUI(); }catch(e){ console.error(e); }
+
+  moRecomputeNumbers();
+  moRenderPreview();
+
+  let msg = 'تم إنشاء '+finalRows.length+' بلاغاً بنجاح.';
+  if(nums.length) msg += ' الأرقام: '+nums[0]+(nums.length>1 ? (' ← '+nums[nums.length-1]) : '')+'.';
+  if(skippedDup) msg += ' تم تجاهل '+skippedDup+' أمر حركة مكرر.';
+  if(skippedInvalid) msg += ' تم استثناء '+skippedInvalid+' صفاً غير مكتمل.';
+  showAlert(msg, 'success');
+  moShowStatus('<b>'+msg+'</b> يمكنك التراجع عن آخر استيراد من الزر المخصص.','success');
+}
+
+function moRevertLastImport(){
+  const b = moReadBackup();
+  if(!b || !Array.isArray(b.ids) || !b.ids.length){
+    return showAlert('لا يوجد استيراد سابق يمكن التراجع عنه.','warning');
+  }
+  const when = b.at ? new Date(b.at).toLocaleString('ar-JO') : '';
+  if(!confirm('سيتم حذف '+b.ids.length+' بلاغاً أُنشئت في آخر استيراد'+(when ? (' ('+when+')') : '')+'.\nهل تريد المتابعة؟')) return;
+
+  const reports = getLS(LS_KEYS.reports, []);
+  const drop = new Set(b.ids.map(String));
+  const next = reports.filter(function(r){ return !drop.has(String(r.id)); });
+  const removed = reports.length - next.length;
+
+  setLS(LS_KEYS.reports, next);
+  try{ localStorage.removeItem(rawLSKey(MO_BACKUP_KEY)); }catch(e){}
+  try{ refreshAllReportsUI(); }catch(e){}
+
+  const numsSet = new Set((b.numbers||[]).map(String));
+  MO_ROWS.forEach(function(r){
+    if(r.imported && (numsSet.size === 0 || numsSet.has(String(r.importedNumber)))){
+      r.imported = false;
+      r.importedNumber = '';
+      r.sel = true;
+    }
+  });
+
+  moRecomputeNumbers();
+  moRenderPreview();
+  showAlert('تم حذف '+removed+' بلاغاً من آخر استيراد.','success');
+  moShowStatus('تم التراجع عن آخر استيراد وحذف '+removed+' بلاغاً.','success');
+}
+
+function moDownloadTemplate(){
+  const headers = ['الرقم التعريفي','رقم اللوحة','اسم السائق','الحالة','وقت الانشاء','وقت الانطلاق','وقت الوصول','وقت الإغلاق','الغرض من الرحلة','المرافقين','الوجهات','عناوين الوجهات','المنشئ'];
+  const sample = ['1580045','5-18846','بكر سالم عبدالله السنيد','مغلق','03/12/2026 09:57:06 PM','03/12/2026 05:30:43 PM','','03/12/2026 09:57:06 PM','جولة تفقدية','فراس العبابسة','(35.7602745335134, 31.69044258700538)','محافظة مادبا - ماعين - اللبة','رئيس القسم/ عبدالله محمد الدعامسة'];
+
+  if(window.XLSX){
+    const ws = XLSX.utils.aoa_to_sheet([headers, sample]);
+    ws['!cols'] = headers.map(function(){ return {wch:20}; });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    XLSX.writeFile(wb, 'قالب_أوامر_الحركة.xlsx');
+    return;
+  }
+
+  const csv = '\uFEFF' + [headers, sample].map(function(row){
+    return row.map(function(c){ return '"'+String(c).replace(/"/g,'""')+'"'; }).join(',');
+  }).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'قالب_أوامر_الحركة.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+
+function moReset(){
+  MO_ROWS = [];
+  const w = moEl('moPreviewWrap'); if(w) w.classList.add('d-none');
+  const body = moEl('moPreviewBody'); if(body) body.innerHTML = '';
+  const ta = moEl('moPasteText'); if(ta) ta.value = '';
+  const fi = moEl('moFileInput'); if(fi) fi.value = '';
+  const st = moEl('moStatus'); if(st){ st.className = 'mt-2'; st.innerHTML = ''; }
+  const sb = moEl('moSummary'); if(sb) sb.innerHTML = '';
+  moRenderLastImportInfo();
+}
 
 </script>
 </body>
