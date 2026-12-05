@@ -1804,8 +1804,12 @@
                 <input type="text" id="hqFormTeam" class="form-control form-control-sm" placeholder="مثال: فرقة 1 / مناوب المركز">
               </div>
               <div class="col-6">
-                <label class="form-label small fw-bold mb-1">صور البلاغ (اختياري)</label>
-                <input type="file" id="hqFormFiles" class="form-control form-control-sm" accept="image/*" multiple>
+                <label class="form-label small fw-bold mb-1">صور البلاغ (اختياري) — يمكن لصق لقطة شاشة</label>
+                <div class="d-flex gap-1">
+                  <input type="file" id="hqFormFiles" class="form-control form-control-sm" accept="image/*" multiple>
+                  <button type="button" class="btn btn-xs btn-outline-primary text-nowrap py-0 px-2" onclick="pasteScreenshot('hq')" title="لصق لقطة شاشة (Ctrl+V)"><i class="fas fa-paste"></i></button>
+                </div>
+                <div id="hqPastedPreview" class="mt-1"></div>
               </div>
             </div>
             <button type="submit" class="btn btn-primary w-100 fw-bold mt-1"><i class="fas fa-paper-plane"></i> حفظ البلاغ وتحويله للمديرية المختارة فوراً</button>
@@ -2452,8 +2456,11 @@
 
               <div class="mb-3">
                 <label class="form-label">إرفاق صور أو فيديو أو ملف PDF <span class="text-muted small">(اختياري)</span></label>
-                <input type="file" class="form-control" id="attachmentInput" accept="image/*,video/*,.pdf,.PDF,application/pdf" multiple>
-                <div class="form-text">يمكن اختيار أكثر من ملف. تُعرض المرفقات عند فتح البلاغ من الخريطة أو من سجل البلاغات. تُضغط الصور تلقائياً لتوفير المساحة (حد أقصى ~3MB لكل ملف، يُرفض الأكبر).</div>
+                <div class="d-flex gap-2 align-items-stretch">
+                  <input type="file" class="form-control" id="attachmentInput" accept="image/*,video/*,.pdf,.PDF,application/pdf" multiple>
+                  <button type="button" class="btn btn-outline-primary text-nowrap" onclick="pasteScreenshot('report')" title="الصق لقطة شاشة من الحافظة"><i class="fas fa-paste"></i> لصق صورة</button>
+                </div>
+                <div class="form-text">يمكن اختيار أكثر من ملف، أو لصق لقطة شاشة مباشرة بـ <bdi dir="ltr">Ctrl+V</bdi> أو زر «لصق صورة». تُعرض المرفقات عند فتح البلاغ من الخريطة أو من سجل البلاغات. تُضغط الصور تلقائياً لتوفير المساحة (حد أقصى ~3MB لكل ملف، ويُقبل الأكبر إذا أمكن ضغطه).</div>
               </div>
               <div id="attachmentPreview" class="att-box"></div>
               </div>
@@ -3493,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.05.131';
+    const APP_VERSION = '2026.12.05.132';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -5655,13 +5662,18 @@ function compressImageFile(file){
     async function addAttachmentFile(file){
       try{
         if(!file) return;
-        if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+(file.name||'')+'» أكبر من 5MB — بالتالي لا يمكن إرفاقه.','danger'); return; }
-        let rec={name:file.name,type:file.type||'',data:'',size:file.size};
+        let rec={name:file.name||screenshotName(),type:file.type||'',data:'',size:file.size};
         const kind=attachmentKind(rec);
         if(kind==='image'){
+          // نضغط الصورة أولاً، حتى تُقبل لقطات الشاشة الكبيرة بعد تصغيرها
           const comp=await compressImageFile(file);
-          if(comp&&comp.data) rec=comp; else rec.data=await readFileAsDataURL(file);
+          if(comp&&comp.data){ rec=comp; }
+          else{
+            if(file.size>ATTACH_MAX_BYTES){ showAlert('الصورة «'+(rec.name||'')+'» أكبر من 3MB وتعذّر ضغطها — لا يمكن إرفاقها.','danger'); return; }
+            rec.data=await readFileAsDataURL(file);
+          }
         }else{
+          if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+(rec.name||'')+'» أكبر من 3MB — بالتالي لا يمكن إرفاقه.','danger'); return; }
           rec.data=await readFileAsDataURL(file);
         }
         pendingAttachments.push(rec);
@@ -5670,9 +5682,134 @@ function compressImageFile(file){
       renderAttachmentPreview();
     }
     async function addAttachmentsFromFiles(files){
-      if(!files||!files.length) return;
-      for(let i=0;i<files.length;i++){ await addAttachmentFile(files[i]); }
+      if(!files||!files.length) return 0;
+      let added=0;
+      for(let i=0;i<files.length;i++){
+        const before=pendingAttachments.length;
+        await addAttachmentFile(files[i]);
+        if(pendingAttachments.length>before) added++;
+      }
+      return added;
     }
+
+    // ======================== لصق لقطات الشاشة من الحافظة ========================
+    let hqPastedImages = [];
+    let hqPastedUrls = [];
+    function screenshotName(){
+      const d=new Date(), p=n=>String(n).padStart(2,'0');
+      return 'لقطة_شاشة_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.png';
+    }
+    function clipboardImageFiles(cd){
+      const out=[];
+      try{
+        if(cd && cd.items){
+          for(let i=0;i<cd.items.length;i++){
+            const it=cd.items[i];
+            if(it && it.kind==='file' && /^image\//i.test(it.type||'')){
+              const f=it.getAsFile();
+              if(f && out.indexOf(f)<0) out.push(f);
+            }
+          }
+        }
+        if(cd && cd.files && cd.files.length){
+          for(let i=0;i<cd.files.length;i++){
+            const f=cd.files[i];
+            if(f && /^image\//i.test(f.type||'') && out.indexOf(f)<0) out.push(f);
+          }
+        }
+      }catch(e){}
+      return out;
+    }
+    function hqRenderPastedPreview(){
+      const box=document.getElementById('hqPastedPreview');
+      try{ hqPastedUrls.forEach(u=>URL.revokeObjectURL(u)); }catch(e){}
+      hqPastedUrls=[];
+      if(!box) return;
+      if(!hqPastedImages.length){ box.innerHTML=''; return; }
+      box.innerHTML=hqPastedImages.map(function(f,i){
+        let url='';
+        try{ url=URL.createObjectURL(f); hqPastedUrls.push(url); }catch(e){}
+        const nm=f.name||screenshotName();
+        return '<div class="d-inline-flex align-items-center gap-1 border rounded bg-white p-1 me-1 mb-1" style="max-width:230px">'+
+          (url?'<img src="'+url+'" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:4px">':'<i class="fas fa-image text-primary"></i>')+
+          '<span class="small text-truncate" style="max-width:120px" title="'+esc(nm)+'">'+esc(nm)+'</span>'+
+          '<button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="hqRemovePastedImage('+i+')" title="إزالة"><i class="fas fa-times"></i></button>'+
+        '</div>';
+      }).join('');
+    }
+    function hqAddPastedImages(files){
+      if(!files || !files.length) return;
+      files.forEach(function(f){ hqPastedImages.push(f); });
+      hqRenderPastedPreview();
+      showAlert('تم لصق '+files.length+' صورة — ستُرفق بالبلاغ عند الحفظ.','success');
+    }
+    function hqRemovePastedImage(i){
+      hqPastedImages.splice(i,1);
+      hqRenderPastedPreview();
+    }
+    function hqClearPastedImages(){
+      hqPastedImages=[];
+      hqRenderPastedPreview();
+    }
+    function isHqAddActive(){
+      const scr=document.getElementById('hqScreen');
+      if(!scr || scr.style.display==='none') return false;
+      const pane=document.getElementById('hqSidePane_add');
+      return !!(pane && pane.classList.contains('active'));
+    }
+    function activeTabId(){
+      const btn=document.querySelector('#myTab .nav-link.active');
+      return btn ? btn.id : '';
+    }
+    function addScreenshotFiles(files, ctx){
+      if(!files || !files.length) return false;
+      if(ctx==='hq'){
+        hqAddPastedImages(files);
+        return true;
+      }
+      Promise.resolve(addAttachmentsFromFiles(files)).then(function(added){
+        if(added) showAlert('تم لصق '+added+' صورة/صور وإضافتها للمرفقات — ستُحفظ مع البلاغ عند الضغط على «حفظ البلاغ».','success');
+      });
+      return true;
+    }
+    function pasteScreenshot(ctx){
+      ctx = ctx || (isHqAddActive() ? 'hq' : 'report');
+      const done=function(files){
+        if(files && files.length){ addScreenshotFiles(files, ctx); return; }
+        showAlert('لم أجد صورة في الحافظة. انسخ لقطة الشاشة أولاً ثم أعد المحاولة، أو اضغط Ctrl+V داخل النموذج.','warning');
+      };
+      if(navigator.clipboard && navigator.clipboard.read){
+        navigator.clipboard.read().then(function(items){
+          const blobs=[];
+          (items||[]).forEach(function(it){
+            (it.types||[]).forEach(function(tp){ if(/^image\//i.test(tp)){ try{ blobs.push(it.getType(tp)); }catch(e){} } });
+          });
+          return Promise.all(blobs.map(function(blob){
+            try{ return new File([blob], screenshotName(), {type:blob.type||'image/png'}); }
+            catch(e){ return blob; }
+          }));
+        }).then(done).catch(function(){
+          showAlert('لم أستطع قراءة الحافظة تلقائياً. اضغط Ctrl+V داخل النموذج للصق لقطة الشاشة.','info');
+        });
+      }else{
+        showAlert('متصفحك لا يدعم زر اللصق التلقائي — اضغط Ctrl+V داخل النموذج للصق لقطة الشاشة.','info');
+      }
+    }
+    function handlePastedImages(e){
+      const files=clipboardImageFiles(e.clipboardData);
+      if(!files.length) return;
+      const t=e.target;
+      let ctx='';
+      if(t && t.closest && t.closest('#hqAddForm')) ctx='hq';
+      else if(t && t.closest && t.closest('#incidentForm')) ctx='report';
+      else if(isHqAddActive() && t && t.closest && t.closest('#hqScreen')) ctx='hq';
+      else if(activeTabId()==='report-tab') ctx='report';
+      if(!ctx) return;
+      if(e.preventDefault) e.preventDefault();
+      addScreenshotFiles(files, ctx);
+    }
+    document.addEventListener('paste', handlePastedImages);
+
     function removeAttachment(i){
       pendingAttachments.splice(i,1);
       renderAttachmentPreview();
@@ -11228,12 +11365,17 @@ function hqCollectHqAttachments(files){
     for(var i=0;i<files.length;i++){
       var file=files[i];
       try{
-        if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+file.name+'» أكبر من 3MB — تم تجاهله.','warning'); continue; }
-        var rec={name:file.name,type:file.type||'',data:'',size:file.size};
+        var rec={name:file.name||screenshotName(),type:file.type||'',data:'',size:file.size};
         if(attachmentKind(rec)==='image'){
+          // نضغط الصورة أولاً، حتى تُقبل لقطات الشاشة الكبيرة بعد تصغيرها
           var comp=await compressImageFile(file);
-          if(comp&&comp.data) rec=comp; else rec.data=await readFileAsDataURL(file);
+          if(comp&&comp.data){ rec=comp; }
+          else{
+            if(file.size>ATTACH_MAX_BYTES){ showAlert('الصورة «'+rec.name+'» أكبر من 3MB وتعذّر ضغطها — تم تجاهلها.','warning'); continue; }
+            rec.data=await readFileAsDataURL(file);
+          }
         }else{
+          if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+rec.name+'» أكبر من 3MB — تم تجاهله.','warning'); continue; }
           rec.data=await readFileAsDataURL(file);
         }
         out.push(rec);
@@ -11259,7 +11401,10 @@ function hqSubmitIncident(e){
   var btn=form?form.querySelector('button[type="submit"]'):null;
   if(btn){ btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> جارٍ حفظ البلاغ...'; }
   var files=hqEl('hqFormFiles');
-  hqCollectHqAttachments(files&&files.files).then(function(atts){
+  var fileArr=[];
+  try{ if(files&&files.files) fileArr=fileArr.concat(Array.prototype.slice.call(files.files)); }catch(e){}
+  try{ if(typeof hqPastedImages!=='undefined' && hqPastedImages.length) fileArr=fileArr.concat(hqPastedImages); }catch(e){}
+  hqCollectHqAttachments(fileArr).then(function(atts){
     var rec={
       id:nextId(dst),
       reportNumber:no,
@@ -11295,6 +11440,7 @@ function hqSubmitIncident(e){
     if(btn){ btn.disabled=false; btn.innerHTML='<i class="fas fa-paper-plane"></i> حفظ البلاغ وتحويله للمديرية المختارة فوراً'; }
     ['hqFormNo','hqFormDesc','hqFormLoc','hqFormActions','hqFormTeam'].forEach(function(id){ var el=hqEl(id); if(el) el.value=''; });
     var f=hqEl('hqFormFiles'); if(f) f.value='';
+    try{ if(typeof hqClearPastedImages==='function') hqClearPastedImages(); }catch(e){}
     hqCalcFormDur();
     hqRenderAll(true);
     hqSwitchSideTab('list');
