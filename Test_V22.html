@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
@@ -2500,9 +2500,9 @@
               <h5 class="section-title">1) ملف أوامر الحركة</h5>
               <div class="row g-2 align-items-end">
                 <div class="col-lg-8">
-                  <label class="form-label">اختر ملف Excel أو PDF أو صورة</label>
-                  <input type="file" class="form-control" id="moFileInput" accept=".xlsx,.xls,.csv,.pdf,.PDF,image/*">
-                  <div class="form-text">Excel: .xlsx / .xls / .csv — PDF والصور: يُستخرج النص للمراجعة والتعديل قبل الإنشاء.</div>
+                  <label class="form-label">اختر ملف Excel أو PDF أو صورة (يمكن اختيار عدة ملفات)</label>
+                  <input type="file" class="form-control" id="moFileInput" accept=".xlsx,.xls,.csv,.pdf,.PDF,image/*" multiple>
+                  <div class="form-text">Excel: .xlsx / .xls / .csv — PDF والصور (بما فيها أوامر الحركة الممسوحة ضوئياً): يُستخرج النص للمراجعة والتعديل قبل الإنشاء. يمكن اختيار عدة ملفات PDF/صور دفعة واحدة.</div>
                 </div>
                 <div class="col-lg-4 d-flex gap-2">
                   <button type="button" class="btn btn-primary flex-fill" id="moAnalyzeBtn" onclick="moAnalyzeFile()"><i class="fas fa-magnifying-glass-chart"></i> تحليل الملف</button>
@@ -3493,7 +3493,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.05.130';
+    const APP_VERSION = '2026.12.05.131';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -13134,16 +13134,23 @@ function moDuration(start,end){
 
 /* ------------------------ استخراج الوجهات والإحداثيات والمرافقين ------------------------ */
 function moSplitDestinations(v){
-  let s = moClean(v);
-  if(!s) return [];
+  let raw = String(v==null?'':v).replace(/\r\n/g,'\n').trim();
+  if(!raw) return [];
   let parts;
-  if(/\)\s*,/.test(s)){
-    parts = s.split(/\)\s*,\s*\(/);
+  if(/\)\s*,/.test(raw)){
+    parts = raw.split(/\)\s*,\s*\(/);
   }else{
-    parts = s.split(/\r?\n|\s*\|\s*/);
+    parts = raw.split(/\n|\s*\|\s*/);
+  }
+  // إذا جاء كل شيء كسطر واحد بدون فواصل لكن فيه علامات وجهة، افصلها
+  if(parts.length === 1 && /الوجهة\s*رقم/.test(parts[0])){
+    const split = parts[0].split(/\s*(?=الوجهة\s*رقم\s*)/).map(function(x){
+      return moClean(x.replace(/^الوجهة\s*رقم\s*[^:：\)\(]*?[:：\)\(]\s*/,'').replace(/^[\)\(\d\s]+/,''));
+    }).filter(function(x){ return x && x.length > 3; });
+    if(split.length > 1) parts = split;
   }
   return parts.map(function(p){
-    return moClean(String(p||'').replace(/^\(+/,'').replace(/\)+$/,''));
+    return moClean(String(p||'').replace(/^\(+/,'').replace(/\)+$/,'')).replace(/^[\)\(\d\s]+/,'').trim();
   }).filter(Boolean);
 }
 function moFirstCoord(v){
@@ -13324,9 +13331,171 @@ function moRowsFromText(lines){
   return rows;
 }
 
+function moParseMovementOrderForms(text){
+  const src = String(text||'').replace(/[\u200e\u200f\u061c]/g,'');
+  const lines = src.split(/\r?\n/).map(function(l){ return l.replace(/\s+/g,' ').trim(); }).filter(Boolean);
+  if(!lines.length) return [];
+
+  // تقسيم النص إلى بلوكات أوامر حركة (كل أمر يبدأ بـ "أمر حركة")
+  const blocks = [];
+  let cur = [];
+  lines.forEach(function(line){
+    const isStart = /(?:أمر\s*حرك[هة]|movement\s*order)/i.test(line) && /(?:رقم|#|:)/.test(line);
+    if(isStart && cur.length){ blocks.push(cur); cur = []; }
+    cur.push(line);
+  });
+  if(cur.length) blocks.push(cur);
+  const useBlocks = blocks.length ? blocks : [lines];
+
+  const rows = [];
+  useBlocks.forEach(function(bl){
+    const block = bl.join('\n');
+    if(!/(?:أمر\s*حرك[هة]|إلى\s+السائق|ساعة\s+المغادر)/.test(block)) return;
+
+    const pick = function(re, gi){
+      const m = re.exec(block);
+      return m ? moClean(m[gi||1]||'') : '';
+    };
+
+    // رقم أمر الحركة
+    let id = pick(/(?:أمر\s*حرك[هة]\s*\/?\s*رقم\s*[:：]?\s*)(\d{3,12})/i);
+    if(!id) id = pick(/(?:رقم\s*أمر\s*الحرك[هة]\s*[:：]?\s*)(\d{3,12})/i);
+
+    // السائق والمركبة (قد يأتيان في سطر واحد)
+    let driver = pick(/(?:إلى\s+السائق\s+)([\u0600-\u06FF\s\.]{3,80}?)(?:\s+تحرك|\s+رقم\s+المركبة|\n|$)/);
+    let plate = pick(/(?:رقم\s+المركبة\s*[:：]?\s*|بالمركبة\s+رقم\s*)([0-9A-Za-z\u0660-\u0669\-]{3,20})/i);
+
+    // إن لم يُلتقطا من النمط المدمج
+    if(!driver) driver = pick(/(?:اسم\s+السائق\s*[:：]?\s*)([\u0600-\u06FF\s\.]{3,80})/);
+    if(!plate) plate = pick(/(?:لوحة\s*(?:المركبة)?\s*[:：]?\s*)([0-9A-Za-z\u0660-\u0669\-]{3,20})/i);
+
+    // التاريخ
+    let date = '';
+    const dateM = /(?:الموافق|التاريخ)\s*[:：]?\s*(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/.exec(block)
+      || /(?:من\s+يوم[^\n\d]{0,40}?)(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/.exec(block)
+      || /(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4})/.exec(block);
+    if(dateM) date = dateM[1];
+
+    // أوقات المغادرة/العودة
+    const timeRe = /(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm|ص|م)?)/;
+    let depTime = '';
+    const depM = /(?:ساعة\s+المغادر[ةه]?\s*[:：]?\s*)(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm|ص|م)?|--|-)/i.exec(block);
+    if(depM && !/^--?$/.test(depM[1].trim())) depTime = depM[1].trim();
+    if(!depTime){
+      // محاولة: وقت بعد تاريخ المغادرة
+      const depLine = /(?:المغادر[ةه][^\n]{0,60}?)(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm|ص|م)?)/i.exec(block);
+      if(depLine) depTime = depLine[1].trim();
+    }
+
+    let retTime = '';
+    const retM = /(?:ساعة\s+العود[ةه]?\s*[:：]?\s*)(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm|ص|م)?|--|-)/i.exec(block);
+    if(retM && !/^--?$/.test(retM[1].trim())) retTime = retM[1].trim();
+
+    // الحالة
+    let status = '';
+    const stM = /(?:الحالة\s*(?:عند\s+الطباعة)?\s*[:：]?\s*)([\u0600-\u06FF\s]{2,30})/.exec(block);
+    if(stM) status = stM[1].split(/\s+/).slice(0,3).join(' ').trim();
+
+    // الغاية / تفاصيل الغاية
+    let purpose = pick(/(?:تفاصيل\s+الغاية[^\n:：]*[:：]\s*)([^\n]{2,160})/);
+    if(!purpose) purpose = pick(/(?:الغاية\s+من[^\n:：]*[:：]\s*)([^\n]{2,160})/);
+    // تنظيف تشويش OCR الشائع
+    purpose = purpose.replace(/^[Aad|l\s]+/i,'').replace(/[\u200e\u200f]/g,'').trim();
+    if(!purpose || purpose.length < 2) purpose = pick(/(?:الغاية\s*[:：]\s*)([^\n]{2,160})/);
+
+    // المرافقين
+    let companions = pick(/(?:المرافقين\s*[:：]?\s*)([^\n]{2,200})/);
+    companions = companions.replace(/^(لا\s*يوجد|لا|نفسه|-|—)\.?$/,'').trim();
+
+    // مركز الانطلاق / الوجهات
+    let startLoc = pick(/(?:مركز\s+الانطلاق\s*[:：]?\s*)([^\n]{3,260})/);
+    let dests = [];
+    bl.forEach(function(line){
+      const m = line.match(/(?:الوجهة\s*(?:رقم)?\s*[^:：\)\(]*[:：\)\(]\s*)(.+)$/);
+      if(m){
+        let v = moClean(m[1]).replace(/^[\)\(\d\s]+/, '').trim();
+        v = v.split(/\s*(?:اسم\s+وتوقيع|المسافة\s+المقطوعة|ملاحظات|مكان\s+المبيت|عداد|ولغاية|ساعة\s+العود)\s*/)[0].trim();
+        v = moClean(v).replace(/^[\)\(\d\s]+/, '').trim();
+        if(v && v.length > 3) dests.push(v);
+      }
+    });
+    if(!dests.length){
+      const re2 = /(?:الوجهة\s*رقم\s*[^:：\)\(]*[:：\)\(]\s*)([^\n]{3,260})/g;
+      let m2; while((m2=re2.exec(block))){ const vv = moClean(m2[1]).replace(/^[\)\(\d\s]+/,'').trim(); if(vv) dests.push(vv); }
+    }
+    if(dests.length === 1 && /الوجهة\s*رقم/.test(dests[0])){
+      const split = dests[0].split(/\s*(?=الوجهة\s*رقم\s*)/).map(function(x){
+        return moClean(x.replace(/^الوجهة\s*رقم\s*[^:：\)\(]*?[:：\)\(]\s*/,'').replace(/^[\)\(\d\s]+/,'')).trim();
+      }).filter(function(x){ return x && x.length > 3; });
+      if(split.length > 1) dests = split;
+    }
+    dests = dests.map(function(d){ return moClean(d).replace(/^[\)\(\d\s]+/,'').replace(/\s*(?:https?:\/\/\S+|اسم\s+وتوقيع.*)$/,'').trim(); }).filter(function(d){ return d && d.length>3; });
+    if(!dests.length && startLoc) dests.push(startLoc);
+    const location = moClean(dests[0] || startLoc || '').slice(0, 240);
+    // المنشئ / مأمور الحركة
+    let creator = pick(/(?:اسم\s+وتوقيع\s+م[أا]مور\s+الحركة\s*[:：]?\s*)([^\n]{2,120})/);
+    if(!creator){
+      // غالباً الاسم يأتي في السطر التالي بعد "اسم وتوقيع مأمور الحركة"
+      for(let i=0;i<bl.length;i++){
+        if(/اسم\s+وتوقيع\s+م[أا]مور\s+الحركة/.test(bl[i])){
+          for(let j=i+1;j<Math.min(i+3, bl.length);j++){
+            const cand = moClean(bl[j]);
+            if(cand && !/https?:|tracking|صفحة|page/i.test(cand) && /[\u0600-\u06FF]/.test(cand)){ creator = cand; break; }
+          }
+          break;
+        }
+      }
+    }
+
+    // الجهة
+    const org = pick(/(?:الوزارة\/الدائرة\s*[:：]?\s*)([^\n]{3,220})/);
+
+    // تنظيف قيم فارغة/ضجيج
+    if(plate) plate = moClean(plate).replace(/[^\d\-A-Za-z\u0660-\u0669]/g,'').replace(/^-+|-+$/g,'');
+    if(driver) driver = moClean(driver).replace(/\s+/g,' ').trim();
+    if(/^(--|-|لا يوجد)$/.test(status)) status = '';
+    if(/^(--|-)$/.test(retTime)) retTime = '';
+
+    if(!id && !driver && !date) return; // ليس أمر حركة صالح
+
+    const dep = (date ? (date + ' ' + (depTime||'')) : depTime).trim();
+    const close = (date && retTime) ? (date + ' ' + retTime).trim() : (retTime || (date ? (date + ' ' + (depTime||'')) : ''));
+
+    const row = moRowFromRaw({
+      id: id,
+      plate: plate,
+      driver: driver,
+      status: status || 'فعال',
+      departure: dep,
+      close: close,
+      purpose: purpose || 'جولة تفقدية',
+      companions: companions,
+      addresses: (dests.length ? dests : (startLoc ? [startLoc] : [])).join('\n'),
+      coords: '',
+      creator: creator,
+      org: org,
+      branch: org
+    });
+    if(row) rows.push(row);
+  });
+
+  // إزالة التكرار داخل نفس المصدر
+  const seen = new Set();
+  return rows.filter(function(r){
+    const k = (r.movementOrder||'')+'|'+(r.date||'')+'|'+(r.driver||'');
+    if(seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 function moParseFlexibleText(text){
   const lines = String(text||'').split(/\r?\n/).map(function(l){ return l.replace(/\s+$/,''); }).filter(function(l){ return l.trim() !== ''; });
   if(!lines.length) return [];
+
+  // أولاً: جرّب نموذج أمر الحركة الحكومي (نص/ OCR من PDF ممسوح)
+  const formRows = moParseMovementOrderForms(String(text||''));
+  if(formRows.length) return formRows;
 
   const delim = lines.some(function(l){ return l.indexOf('\t') > -1; }) ? '\t'
     : (lines.some(function(l){ return l.indexOf('|') > -1; }) ? '|'
@@ -13704,6 +13873,34 @@ async function moAnalyzeExcel(file){
   return moApplyRows(rows, file.name);
 }
 
+async function moAnalyzePdfAsImages(file, reason){
+  moShowStatus('<span class="spinner-border spinner-border-sm"></span> '+esc(reason||'PDF ممسوح ضوئياً — جارٍ قراءة الصفحات بالصورة (OCR)… قد يستغرق دقيقة.'),'info');
+  await moLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  await moLoadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  if(!window.pdfjsLib) throw new Error('تعذّر تحميل قارئ PDF.');
+  if(!window.Tesseract) throw new Error('تعذّر تحميل محرك OCR.');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({data:buf}).promise;
+  const texts = [];
+  const maxPages = Math.min(pdf.numPages, 20);
+  for(let p=1;p<=maxPages;p++){
+    moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ قراءة صفحة PDF بالـ OCR ('+p+'/'+maxPages+')…','info');
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({scale: 2.0});
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    await page.render({canvasContext: ctx, viewport: viewport}).promise;
+    const dataUrl = canvas.toDataURL('image/png');
+    const res = await window.Tesseract.recognize(dataUrl, 'ara+eng', { logger: function(){} });
+    const t = (res && res.data && res.data.text) ? String(res.data.text).trim() : '';
+    if(t) texts.push(t);
+  }
+  if(pdf.numPages > maxPages) texts.push('— تمت قراءة أول '+maxPages+' صفحات فقط —');
+  return texts.join('\n\n');
+}
+
 async function moAnalyzePdf(file){
   moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ استخراج النص من PDF…','info');
   await moLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
@@ -13734,7 +13931,23 @@ async function moAnalyzePdf(file){
   if(pdf.numPages > maxPages){
     lines.push('— تمت قراءة أول '+maxPages+' صفحات فقط —');
   }
-  moHandleExtractedText(lines.join('\n'), 'PDF');
+  let text = lines.join('\n').trim();
+  const meaningful = text.replace(/[\s\-—_:\/\.0-9]/g,'').length;
+  // إذا كان PDF ممسوحاً (نص قليل/فارغ) أو لم يُتعرف على صفوف، استخدم OCR
+  let rows = [];
+  try{ rows = text ? moParseFlexibleText(text) : []; }catch(e){ rows = []; }
+  if((!text || meaningful < 40 || !rows.length) && pdf.numPages <= 20){
+    try{
+      const ocrText = await moAnalyzePdfAsImages(file, (!text || meaningful < 40) ? 'PDF ممسوح ضوئياً — جارٍ قراءة الصفحات بالـ OCR…' : 'لم تُتعرف صفوف من نص PDF — جارٍ محاولة OCR…');
+      if(ocrText && ocrText.trim()){
+        text = (text ? (text + '\n\n') : '') + ocrText;
+      }
+    }catch(ocrErr){
+      console.warn('PDF OCR fallback failed', ocrErr);
+      if(!text) throw ocrErr;
+    }
+  }
+  moHandleExtractedText(text, 'PDF');
 }
 
 async function moAnalyzeImage(file){
@@ -13772,26 +13985,142 @@ function moHandleExtractedText(text, label){
   }
 }
 
+async function moRowsFromPdfFile(file){
+  moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ استخراج النص من PDF: '+esc(file.name)+'…','info');
+  await moLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  if(!window.pdfjsLib) throw new Error('تعذّر تحميل قارئ PDF.');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({data:buf}).promise;
+  const lines = [];
+  const maxPages = Math.min(pdf.numPages, 20);
+  for(let p=1;p<=maxPages;p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const buckets = new Map();
+    (tc.items||[]).forEach(function(it){
+      if(!it.str || !it.str.trim()) return;
+      const y = Math.round(((it.transform && it.transform[5]) || 0)/4)*4;
+      if(!buckets.has(y)) buckets.set(y, []);
+      buckets.get(y).push(it);
+    });
+    Array.from(buckets.keys()).sort(function(a,b){ return b-a; }).forEach(function(y){
+      const arr = buckets.get(y).sort(function(a,b){
+        return ((a.transform && a.transform[4]) || 0) - ((b.transform && b.transform[4]) || 0);
+      });
+      const line = arr.map(function(it){ return it.str; }).join(' ').replace(/\s+/g,' ').trim();
+      if(line) lines.push(line);
+    });
+  }
+  let text = lines.join('\n').trim();
+  const meaningful = text.replace(/[\s\-—_:\/\.0-9]/g,'').length;
+  let rows = [];
+  try{ rows = text ? moParseFlexibleText(text) : []; }catch(e){ rows = []; }
+  if((!text || meaningful < 40 || !rows.length) && pdf.numPages <= 20){
+    try{
+      const ocrText = await moAnalyzePdfAsImages(file, (!text || meaningful < 40) ? 'PDF ممسوح ضوئياً — جارٍ قراءة '+esc(file.name)+' بالـ OCR…' : 'لم تُتعرف صفوف من نص '+esc(file.name)+' — جارٍ محاولة OCR…');
+      if(ocrText && ocrText.trim()){
+        text = (text ? (text + '\n\n') : '') + ocrText;
+        try{ rows = moParseFlexibleText(text); }catch(e2){ rows = []; }
+      }
+    }catch(ocrErr){
+      console.warn('PDF OCR fallback failed', ocrErr);
+      if(!text) throw ocrErr;
+    }
+  }
+  return { rows: rows||[], text: text||'', label: file.name||'PDF' };
+}
+
+async function moRowsFromImageFile(file){
+  moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ قراءة الصورة (OCR): '+esc(file.name)+'…','info');
+  await moLoadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  if(!window.Tesseract) throw new Error('تعذّر تحميل محرك OCR.');
+  const res = await window.Tesseract.recognize(file, 'ara+eng', { logger: function(){} });
+  const text = ((res && res.data && res.data.text) || '').trim();
+  let rows = [];
+  try{ rows = text ? moParseFlexibleText(text) : []; }catch(e){ rows = []; }
+  return { rows: rows||[], text: text, label: file.name||'الصورة' };
+}
+
+async function moAnalyzePdf(file){
+  const out = await moRowsFromPdfFile(file);
+  if(out.rows && out.rows.length){
+    moApplyRows(out.rows, out.label);
+    const isScanned = /OCR|ممسوح/.test((moEl('moStatus')||{}).innerHTML||'') || out.text.length>0;
+    moShowStatus('<b>تم استخراج '+out.rows.length+' أمر حركة من '+esc(out.label)+'.</b> راجع المعاينة وعدّل ما يلزم قبل الإضافة.' + (out.rows.length ? '' : ''),'success');
+  }else{
+    moHandleExtractedText(out.text, out.label);
+  }
+}
+
+async function moAnalyzeImage(file){
+  const out = await moRowsFromImageFile(file);
+  if(out.rows && out.rows.length){
+    moApplyRows(out.rows, out.label);
+    moShowStatus('<b>تم استخراج '+out.rows.length+' أمر حركة من '+esc(out.label)+'.</b> راجع المعاينة وعدّل ما يلزم قبل الإضافة.','success');
+  }else{
+    moHandleExtractedText(out.text, out.label);
+  }
+}
+
 async function moAnalyzeFile(){
   if(MO_BUSY) return;
   const input = moEl('moFileInput');
-  const file = input && input.files && input.files[0];
-  if(!file) return moShowStatus('اختر ملف أوامر الحركة أولاً.','warning');
+  const files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+  if(!files.length) return moShowStatus('اختر ملف أوامر الحركة أولاً.','warning');
 
   MO_BUSY = true;
   const btn = moEl('moAnalyzeBtn');
   if(btn) btn.disabled = true;
   try{
-    const name = (file.name||'').toLowerCase();
-    if(/\.(xlsx|xls|csv)$/.test(name)){
+    // ملف Excel واحد = المسار القديم
+    const excelFiles = files.filter(function(f){ return /\.(xlsx|xls|csv)$/i.test(f.name||''); });
+    const otherFiles = files.filter(function(f){ return !/\.(xlsx|xls|csv)$/i.test(f.name||''); });
+
+    if(excelFiles.length && !otherFiles.length){
+      if(excelFiles.length > 1) return moShowStatus('يرجى اختيار ملف Excel واحد فقط في كل مرة (أو عدة ملفات PDF/صور).','warning');
       moShowStatus('<span class="spinner-border spinner-border-sm"></span> جارٍ قراءة ملف Excel…','info');
-      await moAnalyzeExcel(file);
-    }else if(/\.pdf$/.test(name)){
-      await moAnalyzePdf(file);
-    }else if(/^image\//.test(file.type||'') || /\.(png|jpe?g|webp|bmp|gif|tiff?)$/.test(name)){
-      await moAnalyzeImage(file);
+      await moAnalyzeExcel(excelFiles[0]);
+      return;
+    }
+    if(excelFiles.length && otherFiles.length){
+      return moShowStatus('يرجى اختيار ملفات من نفس النوع: إما Excel واحد، أو عدة PDF/صور.','warning');
+    }
+
+    // عدة PDF/صور: نجمع الصفوف من الجميع
+    const allRows = [];
+    const texts = [];
+    const labels = [];
+    let okCount = 0;
+    for(let i=0;i<otherFiles.length;i++){
+      const file = otherFiles[i];
+      const name = (file.name||'').toLowerCase();
+      let out = null;
+      if(/\.pdf$/i.test(name)){
+        out = await moRowsFromPdfFile(file);
+      }else if(/^image\//.test(file.type||'') || /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i.test(name)){
+        out = await moRowsFromImageFile(file);
+      }else{
+        moShowStatus('صيغة الملف غير مدعومة: '+esc(file.name),'danger');
+        continue;
+      }
+      if(out){
+        labels.push(out.label);
+        if(out.text) texts.push('=== '+out.label+' ===\n'+out.text);
+        if(out.rows && out.rows.length){ allRows.push.apply(allRows, out.rows); okCount++; }
+      }
+    }
+
+    const ta = moEl('moPasteText');
+    const box = moEl('moPasteBox');
+    if(ta) ta.value = texts.join('\n\n');
+    if(box && texts.length) box.classList.remove('d-none');
+
+    if(allRows.length){
+      moApplyRows(allRows, labels.join('، '));
+      moShowStatus('<b>تم استخراج '+allRows.length+' أمر حركة</b> من '+okCount+' ملف/ملفات ('+esc(labels.join('، '))+'). راجع المعاينة وعدّل ما يلزم قبل الإضافة.','success');
     }else{
-      moShowStatus('صيغة الملف غير مدعومة. استخدم Excel أو PDF أو صورة.','danger');
+      moShowStatus('تمت قراءة الملفات لكن لم أتعرف على أوامر حركة صالحة. راجع النص في «لصق يدوي» وعدّله ثم اضغط «تحليل النص».','warning');
     }
   }catch(e){
     console.error(e);
