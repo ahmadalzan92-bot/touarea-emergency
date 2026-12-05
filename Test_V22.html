@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.05.132';
+    const APP_VERSION = '2026.12.05.133';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -5659,6 +5659,72 @@ function compressImageFile(file){
     }catch(e){ resolve(null); }
   });
 }
+    // التحقق من صلاحية بيانات الصورة قبل حفظها — يمنع حفظ نصوص مثل [object Promise] كصورة
+    function looksLikeImageDataURL(dataUrl){
+      if(!dataUrl || typeof dataUrl!=='string' || !/^data:image\//i.test(dataUrl)) return false;
+      if(/^data:image\/svg\+xml/i.test(dataUrl)) return true;
+      var b64=dataUrl.slice(dataUrl.indexOf(',')+1);
+      if(b64.length<16) return false;
+      if(b64.length<400){
+        try{ var txt=atob(b64); if(/^\s*\[object\s/i.test(txt)) return false; }catch(e){ return false; }
+        var sig=b64.slice(0,12);
+        var ok=/^\/9j\//.test(sig)||/^iVBOR/.test(sig)||/^R0lGOD/.test(sig)||/^UklGR/.test(sig)||/^Qk/.test(sig)||/^AAABAA/.test(sig)||/^SUkq/.test(sig)||/^TU0A/.test(sig);
+        if(!ok) return false;
+      }
+      return true;
+    }
+    function imageDataURLUsable(dataUrl){
+      return new Promise(function(resolve){
+        if(!looksLikeImageDataURL(dataUrl)){ resolve(false); return; }
+        var img=new Image(), done=false;
+        var fin=function(v){ if(!done){ done=true; resolve(!!v); } };
+        var to=setTimeout(function(){ fin(false); },6000);
+        img.onload=function(){ clearTimeout(to); fin(img.naturalWidth>0 && img.naturalHeight>0); };
+        img.onerror=function(){ clearTimeout(to); fin(false); };
+        img.src=dataUrl;
+      });
+    }
+    // إزالة الصور التالفة التي حُفظت سابقاً كنص ([object Promise]) بدل بيانات الصورة
+    function pruneBrokenImageAttachments(list){
+      var removed=[];
+      (Array.isArray(list)?list:[]).forEach(function(r){
+        if(!r || !Array.isArray(r.attachments)) return;
+        var before=r.attachments.length;
+        r.attachments=r.attachments.filter(function(a){
+          if(!a || attachmentKind(a)!=='image') return true;
+          return looksLikeImageDataURL(a.data);
+        });
+        if(r.attachments.length!==before) removed.push(String(r.reportNumber||r.id||''));
+      });
+      return removed;
+    }
+    function fixBrokenImageAttachments(){
+      try{
+        if(typeof DIRECTORATES==='undefined' || !DIRECTORATES.length) return;
+        var removed=[];
+        DIRECTORATES.forEach(function(d){
+          var key=lsKeyFor(LS_KEYS.reports,d.key);
+          var raw=diskGetItem(key); if(!raw) return;
+          var list=[]; try{ list=JSON.parse(raw); }catch(e){ return; }
+          if(!Array.isArray(list)) return;
+          var gone=pruneBrokenImageAttachments(list);
+          if(gone.length){
+            try{ setLSFor(d.key, LS_KEYS.reports, list); }catch(e){}
+            removed=removed.concat(gone);
+          }
+        });
+        if(removed.length){
+          try{
+            if(localStorage.getItem('__imgFixV133Notified')!=='1'){
+              localStorage.setItem('__imgFixV133Notified','1');
+              showAlert('تمت إزالة '+removed.length+' صورة تالفة (حُفظت سابقاً كنص غير صالح) من البلاغات: '+removed.slice(0,6).join('، ')+(removed.length>6?'…':'')+'. يرجى إعادة إضافة الصورة عبر «لصق صورة» أو اختيار الملف.','warning');
+            }
+          }catch(e){}
+        }
+      }catch(e){}
+    }
+    try{ setTimeout(fixBrokenImageAttachments, 2500); setTimeout(fixBrokenImageAttachments, 9000); }catch(e){}
+
     async function addAttachmentFile(file){
       try{
         if(!file) return;
@@ -5671,6 +5737,10 @@ function compressImageFile(file){
           else{
             if(file.size>ATTACH_MAX_BYTES){ showAlert('الصورة «'+(rec.name||'')+'» أكبر من 3MB وتعذّر ضغطها — لا يمكن إرفاقها.','danger'); return; }
             rec.data=await readFileAsDataURL(file);
+          }
+          if(!(await imageDataURLUsable(rec.data))){
+            showAlert('تعذّر إرفاق الصورة «'+(rec.name||'')+'»: صيغتها غير مدعومة أو البيانات تالفة. حوّلها إلى JPG أو PNG ثم أعد المحاولة، أو الصقها بـ Ctrl+V.','danger');
+            return;
           }
         }else{
           if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+(rec.name||'')+'» أكبر من 3MB — بالتالي لا يمكن إرفاقه.','danger'); return; }
@@ -5779,15 +5849,22 @@ function compressImageFile(file){
         showAlert('لم أجد صورة في الحافظة. انسخ لقطة الشاشة أولاً ثم أعد المحاولة، أو اضغط Ctrl+V داخل النموذج.','warning');
       };
       if(navigator.clipboard && navigator.clipboard.read){
-        navigator.clipboard.read().then(function(items){
-          const blobs=[];
-          (items||[]).forEach(function(it){
-            (it.types||[]).forEach(function(tp){ if(/^image\//i.test(tp)){ try{ blobs.push(it.getType(tp)); }catch(e){} } });
-          });
-          return Promise.all(blobs.map(function(blob){
-            try{ return new File([blob], screenshotName(), {type:blob.type||'image/png'}); }
-            catch(e){ return blob; }
-          }));
+        navigator.clipboard.read().then(async function(items){
+          const files=[];
+          for(const it of (items||[])){
+            const types=(it && it.types)||[];
+            for(const tp of types){
+              if(!/^image\//i.test(tp)) continue;
+              try{
+                // ClipboardItem.getType() تُرجع Promise<Blob> — يجب انتظارها قبل إنشاء الملف
+                const blob=await it.getType(tp);
+                if(!blob || !blob.size) continue;
+                try{ files.push(new File([blob], screenshotName(), {type:blob.type||tp||'image/png'})); }
+                catch(e){ files.push(blob); }
+              }catch(e){}
+            }
+          }
+          return files;
         }).then(done).catch(function(){
           showAlert('لم أستطع قراءة الحافظة تلقائياً. اضغط Ctrl+V داخل النموذج للصق لقطة الشاشة.','info');
         });
@@ -5809,6 +5886,23 @@ function compressImageFile(file){
       addScreenshotFiles(files, ctx);
     }
     document.addEventListener('paste', handlePastedImages);
+
+    // بديل واضح عن «X الأحمر» لأي صورة بياناتها تالفة
+    try{
+      document.addEventListener('error', function(ev){
+        var t=ev && ev.target;
+        if(!t || t.tagName!=='IMG') return;
+        var src=t.getAttribute('src')||'';
+        if(!/^data:image\//i.test(src)) return;
+        if(t.getAttribute('data-broken')==='1') return;
+        t.setAttribute('data-broken','1');
+        var ph=document.createElement('span');
+        ph.className='img-broken-ph';
+        ph.textContent='تعذّر عرض الصورة';
+        ph.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-width:54px;min-height:34px;padding:4px 6px;font-size:.62rem;font-weight:700;color:#b3261e;background:#fdecea;border:1px dashed #e57373;border-radius:8px;text-align:center;line-height:1.15';
+        try{ t.replaceWith(ph); }catch(e){ t.style.display='none'; }
+      }, true);
+    }catch(e){}
 
     function removeAttachment(i){
       pendingAttachments.splice(i,1);
@@ -11377,6 +11471,10 @@ function hqCollectHqAttachments(files){
         }else{
           if(file.size>ATTACH_MAX_BYTES){ showAlert('الملف «'+rec.name+'» أكبر من 3MB — تم تجاهله.','warning'); continue; }
           rec.data=await readFileAsDataURL(file);
+        }
+        if(attachmentKind(rec)==='image' && !(await imageDataURLUsable(rec.data))){
+          showAlert('تعذّر إرفاق الصورة «'+rec.name+'»: صيغتها غير مدعومة أو البيانات تالفة — تم تجاهلها.','warning');
+          continue;
         }
         out.push(rec);
       }catch(e){}
