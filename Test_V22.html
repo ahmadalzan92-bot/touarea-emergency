@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.07.134';
+    const APP_VERSION = '2026.12.07.135';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -4081,16 +4081,27 @@
     function normalizeArabic(str){
       return (str||'')
         .replace(AR_DIACRITICS,'')
-        .replace(/[أإآ]/g,'ا')
+        .replace(/[أإآٱ]/g,'ا')
         .replace(/ة/g,'ه')
         .replace(/ى/g,'ي')
         .replace(/ؤ/g,'و')
         .replace(/ئ/g,'ي')
+        .replace(/ء/g,'')
         .replace(/\s+/g,' ')
         .trim()
         .toLowerCase();
     }
     function tokens(str){ return normalizeArabic(str).split(' ').filter(Boolean); }
+    // رموز أسماء الأشخاص مع إزالة ألقاب/اختصارات شائعة (م/مهندس، د/دكتور...) حتى لا تكسر المطابقة
+    const _PERSON_TITLE_TOKENS = {'م':1,'مهندس':1,'المهندس':1,'د':1,'دكتور':1,'الدكتور':1,'الاستاذ':1,'الاستاذه':1,'استاذ':1,'السيد':1,'السيده':1,'م.':1,'د.':1,'مه':1};
+    function personTokens(str){
+      let t = tokens(String(str||'').replace(/[\.،,:;\/\\\-]+/g,' '));
+      // احذف الألقاب من البداية فقط (حتى لا نحذف اسم "محمد" مثلاً)
+      while(t.length > 1 && _PERSON_TITLE_TOKENS[t[0]]) t = t.slice(1);
+      // احذف لقب مفرد عالق في النهاية/الوسط إن كان اختصاراً من حرف واحد
+      if(t.length > 1) t = t.filter(function(x,i){ return !(i>0 && (x==='م' || x==='د')); });
+      return t;
+    }
     function initials(str){ return tokens(str).map(w=>w[0]).join(''); }
 
     // match: كل جزء من الاستعلام يطابق بداية أي كلمة في الاسم/المسمى/الرقم
@@ -4522,14 +4533,14 @@
     // الرقم الوظيفي بجانب اسم الكادر
     function staffTitleOf(x){ return normalizeArabic((x&&(x.title||x.role||x.job||''))||''); }
     // اسم العائلة = آخر كلمة في الاسم بعد التنميط
-    function staffFamily(name){ const t=tokens(name||''); return t.length>=2 ? t[t.length-1] : ''; }
+    function staffFamily(name){ const t=personTokens(name||''); return t.length>=2 ? t[t.length-1] : ''; }
     // تعارض بين الاسم المكتوب ومجموعة كادر في القاعدة (يمنع نسبة الشخص إلى غير اسمه)
     function staffNameConflicts(name, g){
-      const t=tokens(name||'');
+      const t=personTokens(name||'');
       if(!t.length) return false;
       const firsts=[], fams=[];
       ((g&&g.members)||[]).forEach(m=>{
-        const mt=tokens(m.name||'');
+        const mt=personTokens(m.name||'');
         if(!mt.length) return;
         if(firsts.indexOf(mt[0])<0) firsts.push(mt[0]);
         if(mt.length>=2){ const f=mt[mt.length-1]; if(fams.indexOf(f)<0) fams.push(f); }
@@ -4541,7 +4552,7 @@
     // هل الاسمان لشخص واحد؟ (نفس الاسم الأول واسم العائلة، مع السماح باختلاف الاسم الأوسط)
     // لا نعتبر الاسم المجرد (كلمة واحدة) مطابقاً لأي اسم آخر حتى لا يُنسب لشخص خطأ
     function samePersonName(a,b){
-      const ta=tokens(a), tb=tokens(b);
+      const ta=personTokens(a), tb=personTokens(b);
       if(ta.length<2||tb.length<2) return false;
       if(ta[0]!==tb[0]) return false;
       if(ta[ta.length-1]!==tb[tb.length-1]) return false;
@@ -4596,8 +4607,14 @@
         if(gs.length===1 && ok(gs[0])) return gs[0];
       }
       const nm=normalizeArabic(s.name||'');
+      const pnm=personTokens(s.name||'').join(' ');
       if(nm){
-        const exact=groups.filter(g=>g.members.some(m=>normalizeArabic(m.name||'')===nm));
+        const exact=groups.filter(g=>g.members.some(m=>{
+          const mn=normalizeArabic(m.name||'');
+          if(mn===nm) return true;
+          const pmn2=personTokens(m.name||'').join(' ');
+          return !!(pnm && pmn2 && pnm===pmn2);
+        }));
         if(exact.length===1) return exact[0];
         if(exact.length>1) return staffPickGroup(exact,s);
       }
@@ -7889,7 +7906,11 @@ function dutyBadge(state){
   return '<span class="badge rounded-pill" style="background:#94a3b8">—</span>';
 }
 
-function shKey(num,name){ return num ? 'N:'+num : 'M:'+normalizeArabic(name||''); }
+function shKey(num,name){
+  if(num) return 'N:'+num;
+  const pt = personTokens(name||'').join(' ');
+  return 'M:' + (pt || normalizeArabic(name||''));
+}
 function shRepName(nameCnt){
   const es=Object.entries(nameCnt||{});
   if(!es.length) return {main:'',aliases:[]};
@@ -7950,7 +7971,7 @@ function staffHoursData(opts){
         reportNumber:item.reportNumber,missionType:item.missionType,dayKind:r.dayKind||''});
     });
   });
-  const rows=[...summary.values()].filter(e=>(e.field+e.office)>0).map(e=>{
+  let rows=[...summary.values()].filter(e=>(e.field+e.office)>0).map(e=>{
     const rep=shRepName(e.nameCnt);
     const dates=e.reports.map(x=>x.date).filter(Boolean).sort();
     const field=roundH(e.field), office=roundH(e.office), total=roundH(field+office);
@@ -7961,20 +7982,111 @@ function staffHoursData(opts){
       friH:roundH(e.friH),satH:roundH(e.satH),offH:roundH(e.offH),
       first:dates[0]||'',last:dates[dates.length-1]||'',reports:e.reports};
   });
+  // دمج الأسماء المتشابهة (مثل: "م احمد ..." و"احمد ..." أو اختلاف الهمزة/الاختصار)
+  (function mergeSimilarRows(){
+    function _normN(v){ return String(v==null?'':v).replace(/[^\d]/g,'').trim(); }
+    function _canMerge(a,b){
+      const na=_normN(a.number), nb=_normN(b.number);
+      if(na && nb) return na===nb;
+      // نفس الشخص بالاسم (يتحمل "م"/اختصارات والهمزات عبر personTokens/samePersonName)
+      if(samePersonName(a.name,b.name)) return true;
+      const pa=personTokens(a.name||'').join(' '), pb=personTokens(b.name||'').join(' ');
+      if(pa && pb && pa===pb) return true;
+      // رقم مفقود من طرف واحد لكن الأسماء متطابقة تماماً بعد التطبيع
+      if((!na||!nb) && pa && pb && pa===pb) return true;
+      return false;
+    }
+    function _mergeInto(dst,src){
+      dst._aliasKeys = (dst._aliasKeys||[dst.key]).concat(src._aliasKeys||[src.key]);
+      if(!dst.number && src.number) dst.number=src.number;
+      if(!dst.role && src.role) dst.role=src.role;
+      // اختر الاسم الأطول/الأوضح كاسم رئيسي واحتفظ بالآخر كاسم بديل
+      const names=[];
+      [dst.name].concat(dst.aliases||[]).concat([src.name]).concat(src.aliases||[]).forEach(function(n){
+        n=String(n||'').trim(); if(!n) return;
+        if(!names.some(function(x){ return normalizeArabic(x)===normalizeArabic(n) || personTokens(x).join(' ' )===personTokens(n).join(' '); })) names.push(n);
+      });
+      names.sort(function(a,b){ return personTokens(b).length-personTokens(a).length || b.length-a.length; });
+      dst.name = names[0] || dst.name || '';
+      dst.aliases = names.slice(1);
+      dst.field=roundH((+dst.field||0)+(+src.field||0));
+      dst.office=roundH((+dst.office||0)+(+src.office||0));
+      dst.total=roundH((+dst.total||0)+(+src.total||0));
+      dst.inH=roundH((+dst.inH||0)+(+src.inH||0));
+      dst.outH=roundH(Math.max(0,(+dst.total||0)-(+dst.inH||0)));
+      dst.count=(+dst.count||0)+(+src.count||0);
+      dst.friH=roundH((+dst.friH||0)+(+src.friH||0));
+      dst.satH=roundH((+dst.satH||0)+(+src.satH||0));
+      dst.offH=roundH((+dst.offH||0)+(+src.offH||0));
+      const seenR={}; const reps=[];
+      (dst.reports||[]).concat(src.reports||[]).forEach(function(r){
+        const k=String(r&&r.id!=null?r.id:'')+'|'+String(r&&r.date||'')+'|'+String(r&&r.reportNumber||'')+'|'+String(r&&r.mode||'')+'|'+String(r&&r.hours||'');
+        if(seenR[k]) return; seenR[k]=1; reps.push(r);
+      });
+      reps.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.reportNumber||'').localeCompare(String(b.reportNumber||'')));
+      dst.reports=reps;
+      dst.first = reps.map(function(r){return r.date;}).filter(Boolean).sort()[0] || dst.first || '';
+      const dates = reps.map(function(r){return r.date;}).filter(Boolean).sort();
+      dst.last = dates[dates.length-1] || dst.last || '';
+      dst.duty = dutyStateOf(dst.inH,dst.outH,dst.count,0);
+    }
+    const merged=[];
+    rows.forEach(function(row){
+      row._aliasKeys = [row.key];
+      let target=null;
+      for(let i=0;i<merged.length;i++){ if(_canMerge(merged[i], row)){ target=merged[i]; break; } }
+      if(!target) merged.push(row);
+      else _mergeInto(target,row);
+    });
+    rows = merged;
+  })();
+  // أعِد بناء المفتاح المرجعي وخرائط المفاتيح المدمجة
+  const keyAlias={};
+  rows.forEach(function(row){
+    const preferred = row.number ? ('N:'+String(row.number).trim()) : row.key;
+    const keys = (row._aliasKeys||[row.key]).concat([row.key, preferred]).filter(Boolean);
+    keys.forEach(function(k){ keyAlias[k]=preferred; });
+    row._aliasKeys = keys;
+    row.key = preferred;
+  });
   rows.sort((a,b)=>cmpNum(a.number,b.number)||String(a.name).localeCompare(String(b.name),'ar'));
   // ربط تداخل الأوقات بكل شخص وبكل بلاغ في كشفه
   const ovs=computeStaffOverlaps(reports);
   rows.forEach(row=>{
-    row.overlaps=ovs.byKey[row.key]||[];
+    const keys=(row._aliasKeys||[row.key]).concat([row.key]);
+    const ovSeen={}; row.overlaps=[];
+    keys.forEach(function(k){
+      (ovs.byKey[k]||[]).forEach(function(x){
+        const sig=String(x.otherReportId)+'|'+String(x.otherStaffId)+'|'+String(x.otherNumber)+'|'+String(x.otherName);
+        if(ovSeen[sig]) return; ovSeen[sig]=1; row.overlaps.push(x);
+      });
+    });
     (row.reports||[]).forEach(rp=>{
-      const m=ovs.byReport[String(rp.id)];
-      rp.overlap=(m&&m[row.key])||[];
+      const m=ovs.byReport[String(rp.id)] || {};
+      let ov=[];
+      keys.forEach(function(k){ if(m[k]) ov=ov.concat(m[k]); });
+      const seenO={}; rp.overlap=[];
+      ov.forEach(function(x){ const sig=String(x.otherReportId)+'|'+String(x.otherStaffId)+'|'+String(x.otherNumber); if(seenO[sig]) return; seenO[sig]=1; rp.overlap.push(x); });
     });
   });
-  const allOverlaps=[]; Object.keys(ovs.byKey).forEach(k=>{ ovs.byKey[k].forEach(x=>{ allOverlaps.push(Object.assign({key:k},x)); }); });
-  const byKey={}; rows.forEach(r=>byKey[r.key]=r);
-  const dailyVisible=daily.filter(d=>byKey[d.key]);
-  dailyVisible.forEach(d=>{ const rw=byKey[d.key]; d.name=rw.name||d.name; d.role=d.role||rw.role; delete d.key; });
+  const allOverlaps=[]; Object.keys(ovs.byKey).forEach(k=>{ const mk=keyAlias[k]||k; (ovs.byKey[k]||[]).forEach(x=>{ allOverlaps.push(Object.assign({key:mk},x)); }); });
+  const byKey={};
+  rows.forEach(function(r){
+    byKey[r.key]=r;
+    (r._aliasKeys||[]).forEach(function(k){ byKey[k]=r; keyAlias[k]=r.key; });
+    delete r._aliasKeys;
+  });
+  const dailyVisible=[];
+  const dSeen={};
+  daily.forEach(function(d){
+    const mk=keyAlias[d.key]||d.key;
+    const rw=byKey[mk];
+    if(!rw) return;
+    const nd={date:d.date,number:d.number,name:rw.name||d.name,role:d.role||rw.role,mode:d.mode,hours:d.hours,inH:d.inH,outH:d.outH,duty:d.duty,kind:d.kind,reportNumber:d.reportNumber,missionType:d.missionType,dayKind:d.dayKind};
+    const sig=[rw.key,nd.date,nd.reportNumber,nd.missionType,nd.mode,nd.hours,nd.inH,nd.outH].join('|');
+    if(dSeen[sig]) return; dSeen[sig]=1;
+    dailyVisible.push(nd);
+  });
   dailyVisible.sort((a,b)=>a.date.localeCompare(b.date)||cmpNum(a.number,b.number));
   const holidaysArr=getLS(LS_KEYS.holidays,[])||[];
   const dayMap=new Map();
