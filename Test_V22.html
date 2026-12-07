@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.05.133';
+    const APP_VERSION = '2026.12.07.134';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -5478,13 +5478,16 @@
         return map;
       }catch(e){ return {}; }
     }
+    let editingStaffIndex = -1;
     function renderSelectedStaff(){
       const box = document.getElementById('selectedStaffList');
       box.innerHTML = '';
       if(!selectedStaffForMission.length){
+        editingStaffIndex = -1;
         box.innerHTML = '<p class="text-muted text-center m-0">لم يتم إضافة أي كوادر بعد</p>';
         return;
       }
+      if(editingStaffIndex >= selectedStaffForMission.length) editingStaffIndex = -1;
       const rw = (document.getElementById('workMode')||{}).value || 'ميداني';
       const ovm = currentFormOverlaps();
       selectedStaffForMission.forEach((x,idx)=>{
@@ -5501,16 +5504,122 @@
         const div = document.createElement('div');
         div.className = 'staff-badge';
         const office = x.mode === 'مكتبي';
-        div.innerHTML = `
-          <span><i class="fas fa-user"></i> ${staffNameNo(x)} — ${x.role || 'غير محدد'} ${parts.length ? ' — '+parts.join(' — ') : ''}${conf.length?` <span class="badge" style="background:#c0392b;color:#fff" title="${esc(confTitle)}"><i class="fas fa-triangle-exclamation"></i> تداخل أوقات ${conf.length}</span>`:''}</span>
-          <select class="form-select form-select-sm staff-mode${office?' is-office':''}" onchange="setStaffMissionMode(${idx},this.value)" title="نوع عمل هذا الكادر">
-            <option value="ميداني"${office?'':' selected'}>ميداني</option>
-            <option value="مكتبي"${office?' selected':''}>مكتبي</option>
-          </select>
-          <button class="btn btn-sm btn-link text-danger" onclick="removeStaffFromMission(${idx})" title="إزالة"><i class="fas fa-times"></i></button>
-        `;
+
+        if(idx === editingStaffIndex){
+          const escA = (v)=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+          div.style.display = 'block';
+          div.style.width = '100%';
+          div.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <span class="fw-bold" style="color:#0b3d91"><i class="fas fa-user-pen"></i> تعديل بيانات الكادر</span>
+              <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-success" onclick="saveStaffMissionEdit(${idx})"><i class="fas fa-check"></i> حفظ</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cancelStaffMissionEdit()"><i class="fas fa-xmark"></i> إلغاء</button>
+              </div>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-3">
+                <label class="form-label mb-1 small">اسم الكادر</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffName_${idx}" value="${escA(x.name)}" list="staffList">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">الرقم الوظيفي</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffNumber_${idx}" value="${escA(x.number)}">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">طبيعة العمل</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffRole_${idx}" value="${escA(x.role)}" list="workTypeList">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">رقم المركبة</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffVehNo_${idx}" value="${escA(x.vehicleNumber)}" list="vehicleNumberList">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">نوع المركبة</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffVehType_${idx}" value="${escA(x.vehicleType)}" list="vehicleTypeList">
+              </div>
+              <div class="col-md-1">
+                <label class="form-label mb-1 small">الملكية</label>
+                <select class="form-select form-select-sm" id="editStaffOwnership_${idx}">
+                  <option value="حكومي"${(x.ownership||'حكومي')==='حكومي'?' selected':''}>حكومي</option>
+                  <option value="مستأجر"${x.ownership==='مستأجر'?' selected':''}>مستأجر</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">رقم أمر الحركة</label>
+                <input type="text" class="form-control form-control-sm" id="editStaffMove_${idx}" value="${escA(x.movementOrder)}">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label mb-1 small">نوع عمله</label>
+                <select class="form-select form-select-sm" id="editStaffMode_${idx}">
+                  <option value="ميداني"${office?'':' selected'}>ميداني</option>
+                  <option value="مكتبي"${office?' selected':''}>مكتبي</option>
+                </select>
+              </div>
+            </div>
+          `;
+        } else {
+          div.innerHTML = `
+            <span><i class="fas fa-user"></i> ${staffNameNo(x)} — ${x.role || 'غير محدد'} ${parts.length ? ' — '+parts.join(' — ') : ''}${conf.length?` <span class="badge" style="background:#c0392b;color:#fff" title="${esc(confTitle)}"><i class="fas fa-triangle-exclamation"></i> تداخل أوقات ${conf.length}</span>`:''}</span>
+            <select class="form-select form-select-sm staff-mode${office?' is-office':''}" onchange="setStaffMissionMode(${idx},this.value)" title="نوع عمل هذا الكادر">
+              <option value="ميداني"${office?'':' selected'}>ميداني</option>
+              <option value="مكتبي"${office?' selected':''}>مكتبي</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-link text-primary px-1" onclick="editStaffMission(${idx})" title="تعديل بيانات الكادر"><i class="fas fa-pen"></i></button>
+            <button type="button" class="btn btn-sm btn-link text-danger px-1" onclick="removeStaffFromMission(${idx})" title="إزالة"><i class="fas fa-times"></i></button>
+          `;
+        }
         box.appendChild(div);
       });
+    }
+
+    function editStaffMission(idx){
+      editingStaffIndex = idx;
+      renderSelectedStaff();
+      const first = document.getElementById('editStaffName_'+idx);
+      if(first){ try{ first.focus(); }catch(e){} }
+    }
+    function cancelStaffMissionEdit(){
+      editingStaffIndex = -1;
+      renderSelectedStaff();
+    }
+    function saveStaffMissionEdit(idx){
+      const g = id => ((document.getElementById(id)||{}).value || '');
+      const name = g('editStaffName_'+idx).trim();
+      if(!name) return showAlert('اسم الكادر مطلوب.', 'warning');
+      const prev = selectedStaffForMission[idx] || {};
+      const role = g('editStaffRole_'+idx).trim();
+      const number = g('editStaffNumber_'+idx).trim();
+      const vehicleNumber = g('editStaffVehNo_'+idx).trim();
+      const vehicleType = g('editStaffVehType_'+idx).trim();
+      const ownership = g('editStaffOwnership_'+idx).trim() || 'حكومي';
+      const movementOrder = g('editStaffMove_'+idx).trim();
+      const mode = (g('editStaffMode_'+idx)==='مكتبي') ? 'مكتبي' : 'ميداني';
+
+      // حافظ على staffId إن بقي الاسم كما هو، وإلا حاول مطابقة القاعدة
+      let staffId = prev.staffId;
+      const qn = normalizeArabic(name);
+      const prevQ = normalizeArabic(prev.name||'');
+      if(qn !== prevQ){
+        const staffDb = getLS(LS_KEYS.staff, []);
+        let st = staffDb.find(s => normalizeArabic(s.name||'') === qn) || null;
+        if(!st){ const cands = staffDb.filter(s => samePersonName(name, s.name)); if(cands.length===1) st=cands[0]; }
+        staffId = st ? st.id : undefined;
+      }
+
+      selectedStaffForMission[idx] = Object.assign({}, prev, {
+        staffId,
+        name,
+        number,
+        role,
+        vehicleNumber,
+        vehicleType,
+        ownership,
+        movementOrder,
+        mode
+      });
+      editingStaffIndex = -1;
+      renderSelectedStaff();
     }
 
     function setStaffMissionMode(index, mode){
@@ -5577,6 +5686,8 @@
 
     function removeStaffFromMission(index){
       selectedStaffForMission.splice(index,1);
+      if(editingStaffIndex === index) editingStaffIndex = -1;
+      else if(editingStaffIndex > index) editingStaffIndex -= 1;
       renderSelectedStaff();
     }
 
@@ -5932,11 +6043,21 @@ function compressImageFile(file){
         const htab=document.getElementById('history-tab'); if(htab) htab.click();
         return;
       }
-      reports.push({ id: nextId(reports), ...data });
+      const newReportId = nextId(reports);
+      reports.push({ id: newReportId, ...data });
       setLS(LS_KEYS.reports, reports);
       setLS(LS_KEYS.lastPrinted, reports.length-1);
+      // إضافة البلاغ الجديد تلقائياً إلى آخر مجموعة تم العمل عليها
+      let _grpAddedName = '';
+      try{
+        const _gid = (typeof grpLastWorkedId==='function') ? grpLastWorkedId() : (_grpSel||'');
+        if(_gid && typeof grpMarkNew==='function'){
+          const _g = (typeof grpById==='function') ? grpById(_gid) : null;
+          if(_g){ grpMarkNew(_gid, newReportId); grpSetLastWorked(_gid); _grpAddedName = _g.name || ''; try{ if(document.getElementById('grpList')) grpRender(); }catch(_e){} }
+        }
+      }catch(e){}
       refreshAllReportsUI();
-      showAlert('تم حفظ البلاغ وإضافته إلى السجل.');
+      showAlert(_grpAddedName ? ('تم حفظ البلاغ وإضافته إلى السجل والمجموعة «'+_grpAddedName+'».') : 'تم حفظ البلاغ وإضافته إلى السجل.');
       clearIncidentForm(true);
     });
 
@@ -5973,6 +6094,7 @@ function compressImageFile(file){
       const acts = (r.actionsTaken || '').split('\n').map(x=>x.trim()).filter(Boolean);
       setActions(acts.length ? acts : [r.actionsTaken || '']);
       selectedStaffForMission = (r.staff || []).slice();
+      editingStaffIndex = -1;
       renderSelectedStaff();
       pendingAttachments = (r.attachments || []).slice();
       renderAttachmentPreview();
@@ -6045,6 +6167,7 @@ function compressImageFile(file){
       if(cur && !window.confirm('سيتم استبدال الكادر المضاف حالياً ('+cur+' كادراً) بكادر البلاغ المنسوخ.\nهل تريد المتابعة؟')) return;
 
       selectedStaffForMission=(r.staff||[]).map(x=>Object.assign({},x));
+      editingStaffIndex = -1;
       renderSelectedStaff();
 
       if(mode==='all'){
@@ -6275,9 +6398,15 @@ function compressImageFile(file){
         const drop={}; (ids||[]).forEach(x=>{ drop[String(x)]=1; });
         const arr=grpAll(); let ch=false;
         (arr||[]).forEach(g=>{
-          if(!g || !Array.isArray(g.reportIds)) return;
-          const next=g.reportIds.filter(x=>!drop[String(x)]);
-          if(next.length!==g.reportIds.length){ g.reportIds=next; ch=true; }
+          if(!g) return;
+          if(Array.isArray(g.reportIds)){
+            const next=g.reportIds.filter(x=>!drop[String(x)]);
+            if(next.length!==g.reportIds.length){ g.reportIds=next; ch=true; }
+          }
+          if(Array.isArray(g.newReportIds)){
+            const nextN=g.newReportIds.filter(x=>!drop[String(x)]);
+            if(nextN.length!==g.newReportIds.length){ g.newReportIds=nextN; ch=true; }
+          }
         });
         if(ch) grpSave(arr);
       }catch(e){}
@@ -6643,7 +6772,7 @@ function compressImageFile(file){
       pendingAttachments = [];
       renderAttachmentPreview();
       const ainp=document.getElementById('attachmentInput'); if(ainp) ainp.value='';
-      if(!keepStaff){ selectedStaffForMission = []; renderSelectedStaff(); }
+      if(!keepStaff){ selectedStaffForMission = []; editingStaffIndex = -1; renderSelectedStaff(); }
     }
 
     function fillSampleData(){
@@ -6666,6 +6795,7 @@ function compressImageFile(file){
       const staff = getLS(LS_KEYS.staff, []);
       const vehicles = getLS(LS_KEYS.vehicles, []);
       selectedStaffForMission = [];
+      editingStaffIndex = -1;
       if(staff[0]) selectedStaffForMission.push({
         staffId:staff[0].id, name:staff[0].name, role:staff[0].title,
         vehicleNumber: vehicles[0]?.number||'', vehicleType: vehicles[0]?.type||'',
@@ -9146,6 +9276,24 @@ function grpSave(arr){ setLS(LS_KEYS.groups,arr||[]); }
 function grpById(id){ return grpAll().filter(function(g){return g.id===id;})[0]||null; }
 function grpSorted(){ return grpAll().slice().sort(function(a,b){return String(b.createdAt||'').localeCompare(String(a.createdAt||''));}); }
 function grpUid(){ return 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function grpLastWorkedId(){ try{ return getLS('grpLastWorked','') || _grpSel || ''; }catch(e){ return _grpSel || ''; } }
+function grpSetLastWorked(id){ if(!id) return; _grpSel = _grpSel || id; try{ setLS('grpLastWorked', String(id)); }catch(e){} }
+function grpMarkNew(id, reportId){
+  var arr=grpAll(); var changed=false;
+  arr.forEach(function(g){
+    if(g.id!==id) return;
+    g.newReportIds = Array.isArray(g.newReportIds) ? g.newReportIds : [];
+    if(g.newReportIds.indexOf(reportId)<0){ g.newReportIds.push(reportId); changed=true; }
+    if((g.reportIds||[]).indexOf(reportId)<0){ g.reportIds=g.reportIds||[]; g.reportIds.push(reportId); changed=true; }
+  });
+  if(changed) grpSave(arr);
+  return changed;
+}
+function grpClearNewMarks(id){
+  var arr=grpAll(); var changed=false;
+  arr.forEach(function(g){ if(g.id===id && g.newReportIds && g.newReportIds.length){ g.newReportIds=[]; changed=true; } });
+  if(changed){ grpSave(arr); grpRender(); }
+}
 function grpSafe(name){ return String(name||'مجموعة').replace(/[\\\/:*?"<>|]+/g,'_').replace(/\s+/g,'_').slice(0,40); }
 function grpReportsByIds(ids){
   ids=ids||[]; if(!ids.length) return [];
@@ -9168,7 +9316,7 @@ function grpCreate(){
   var g={id:grpUid(),name:name,from:from,to:to,number:'',reportIds:[],createdAt:new Date().toISOString()};
   var arr=grpAll(); arr.push(g); grpSave(arr);
   var nEl=document.getElementById('grpName'); if(nEl) nEl.value='';
-  _grpSel=g.id; grpRender();
+  _grpSel=g.id; grpSetLastWorked(g.id); grpRender();
   if(from&&to) grpAddPeriod(g.id,true);
   showAlert('تم إنشاء المجموعة «'+name+'».');
 }
@@ -9179,7 +9327,7 @@ function grpDelete(id){
   if(_grpSel===id) _grpSel='';
   grpRender();
 }
-function grpSelect(id){ _grpSel=id; _grpRepPage=1; grpRender(); }
+function grpSelect(id){ _grpSel=id; _grpRepPage=1; grpSetLastWorked(id); grpRender(); }
 function grpRepSetPage(p){ var totalPages=_grpRepTotalPages||1; p=Math.max(1,Math.min(totalPages, p|0)); _grpRepPage=p; grpDetailRender(); }
 function grpRepSetPageSize(sz){ sz=parseInt(sz,10); if([10,15,20,30,50].indexOf(sz)>=0) _grpRepPageSize=sz; _grpRepPage=1; grpDetailRender(); }
 var _grpRepTotalPages=1;
@@ -9192,9 +9340,13 @@ function grpListRender(){
     var n=(g.reportIds||[]).length;
     var active=(g.id===_grpSel)?' active':'';
     var per=(g.from||g.to)?(' <span class="text-muted">• '+(g.from||'?')+' ← '+(g.to||'?')+'</span>'):'';
-    return '<div class="grp-card'+active+'" onclick="grpSelect(\''+g.id+'\')">'
+    var newN=(Array.isArray(g.newReportIds)?g.newReportIds:[]).filter(function(id){ return (g.reportIds||[]).indexOf(id)>=0; }).length;
+    var isLast = (grpLastWorkedId() && String(grpLastWorkedId())===String(g.id));
+    var badges = (newN?'<span class="badge rounded-pill ms-1" style="background:#16a34a;color:#fff;font-size:.68rem"><i class="fas fa-sparkles"></i> '+newN+' جديد</span>':'')
+      + (isLast?'<span class="badge rounded-pill ms-1" style="background:#0b3d91;color:#fff;font-size:.68rem">آخر مجموعة</span>':'');
+    return '<div class="grp-card'+active+'" onclick="grpSelect(\''+g.id+'\')"'+(newN?' style="border-right:4px solid #16a34a;background:#f0fdf4"':'')+'>'
       +'<div class="d-flex justify-content-between align-items-start gap-2">'
-      +'<b>'+esc(g.name)+'</b>'
+      +'<div><b>'+esc(g.name)+'</b>'+badges+'</div>'
       +'<button type="button" class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();grpDelete(\''+g.id+'\')"><i class="fas fa-trash"></i></button>'
       +'</div>'
       +'<div class="small mt-1">عدد البلاغات: <b>'+((g.reportIds||[]).length)+'</b>'+per+'</div>'
@@ -9217,11 +9369,16 @@ function grpDetailRender(){
   _grpRepTotalPages=totalPages;
   var startIdx=(_grpRepPage-1)*PAGE;
   var pageAll=all.slice(startIdx, startIdx+PAGE);
+  var newSet={}; (Array.isArray(g.newReportIds)?g.newReportIds:[]).forEach(function(i){ newSet[i]=1; });
   var repRows=pageAll.map(function(r){
     var on=idSet[r.id]?' checked':'';
-    return '<label class="grp-rep"><input type="checkbox"'+on+' onchange="grpToggle(\''+g.id+'\','+r.id+',this.checked)">'
+    var isNew = !!newSet[r.id];
+    return '<label class="grp-rep'+(isNew?' grp-rep-new':'')+'"'+(isNew?' style="background:#ecfdf5;border:1px solid #86efac;border-right:4px solid #16a34a;border-radius:8px;padding:6px 8px;margin-bottom:4px"':'')+'>'
+      +'<input type="checkbox"'+on+' onchange="grpToggle(\''+g.id+'\','+r.id+',this.checked)">'
       +'<span class="rn">'+esc(r.reportNumber||'—')+'</span>'
-      +'<span class="small">'+esc(r.reportDate||'')+' — '+esc(r.missionType||'')+'</span></label>';
+      +'<span class="small">'+esc(r.reportDate||'')+' — '+esc(r.missionType||'')+'</span>'
+      +(isNew?'<span class="badge rounded-pill" style="background:#16a34a;color:#fff;font-size:.68rem;margin-right:auto">جديد</span>':'')
+      +'</label>';
   }).join('')||'<div class="text-muted small p-2">لا توجد بلاغات مسجّلة.</div>';
   var pagerHtml='';
   if(all.length){
@@ -9247,6 +9404,7 @@ function grpDetailRender(){
       +[10,15,20,30,50].map(function(s){ return '<option value="'+s+'"'+(s===PAGE?' selected':'')+'>'+s+'</option>'; }).join('')+'</select></div>'
       +'</div>';
   }
+  var newCount=(Array.isArray(g.newReportIds)?g.newReportIds:[]).filter(function(i){ return idSet[i]; }).length;
   box.innerHTML=''
     +'<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">'
       +'<div class="d-flex align-items-center gap-2 flex-wrap">'
@@ -9255,7 +9413,11 @@ function grpDetailRender(){
         +'<label class="form-label small mb-0 fw-bold">رقم التقرير</label>'
         +'<input type="text" class="form-control form-control-sm" style="width:140px" value="'+esc(g.number||'')+'" onchange="grpUpdate(\''+g.id+'\',{number:this.value.trim()})">'
       +'</div>'
-      +'<span class="badge bg-primary">'+reps.length+' بلاغ محدّد</span>'
+      +'<div class="d-flex align-items-center gap-2 flex-wrap">'
+        +(newCount?'<span class="badge rounded-pill" style="background:#16a34a;color:#fff">'+newCount+' بلاغ جديد</span>':'')
+        +'<span class="badge bg-primary">'+reps.length+' بلاغ محدّد</span>'
+        +(newCount?'<button type="button" class="btn btn-sm btn-outline-success" onclick="grpClearNewMarks(\''+g.id+'\')"><i class="fas fa-check-double"></i> إخفاء علامة الجديد</button>':'')
+      +'</div>'
     +'</div>'
     +'<div class="row g-2 mb-2">'
       +'<div class="col-6 col-md-3"><label class="form-label small mb-1">من تاريخ</label><input type="date" class="form-control form-control-sm" value="'+(g.from||'')+'" onchange="grpUpdate(\''+g.id+'\',{from:this.value})"></div>'
@@ -9282,8 +9444,10 @@ function grpToggle(id,repId,on){
     g.reportIds=g.reportIds||[];
     if(on){ if(g.reportIds.indexOf(repId)<0) g.reportIds.push(repId); }
     else { g.reportIds=g.reportIds.filter(function(x){return x!==repId;}); }
+    // إذا أزال المستخدم البلاغ يدوياً، أزل علامة "جديد" عنه أيضاً
+    if(!on && Array.isArray(g.newReportIds)) g.newReportIds=g.newReportIds.filter(function(x){return x!==repId;});
   });
-  grpSave(arr); grpListRender(); grpDetailRender();
+  grpSave(arr); grpSetLastWorked(id); grpListRender(); grpDetailRender();
 }
 function grpAddPeriod(id,silent){
   var g=grpById(id); if(!g) return;
@@ -9294,6 +9458,7 @@ function grpAddPeriod(id,silent){
   g.reportIds=g.reportIds||[]; var added=0;
   inRange.forEach(function(r){ if(!have[r.id]){ g.reportIds.push(r.id); have[r.id]=1; added++; } });
   grpUpdate(id,{reportIds:g.reportIds});
+  grpSetLastWorked(id);
   grpRender();
   if(!silent) showAlert('تمت إضافة '+added+' بلاغاً للمجموعة.');
 }
