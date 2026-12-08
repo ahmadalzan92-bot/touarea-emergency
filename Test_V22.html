@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.08.137';
+    const APP_VERSION = '2026.12.08.138';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -9914,6 +9914,21 @@ var BONUS_TITLE='تفاصيل مكافئة مناوبي مديرية اشغال 
 var BONUS_HEADERS=['الاسم','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
 var BONUS_SCOPE_LABEL={all:'الكل (ميداني + مكتبي)',field:'ميداني فقط',office:'مكتبي فقط'};
 function bonusScope(){ var el=document.getElementById('bonusScope'); return (el&&el.value)||'all'; }
+function bonusPopulateGroups(){
+  var sel=document.getElementById('bonusGroup'); if(!sel) return;
+  var cur = sel.value || '';
+  var groups = (typeof grpAll==='function') ? (grpAll()||[]) : [];
+  var html = '<option value="">كل البلاغات (بدون تحديد مجموعة)</option>';
+  groups.forEach(function(g){
+    if(!g) return;
+    var id = String(g.id==null?'':g.id);
+    var name = String(g.name||('مجموعة '+id));
+    var count = Array.isArray(g.reportIds)? g.reportIds.length : 0;
+    html += '<option value="'+esc(id)+'">'+esc(name)+' ('+count+')</option>';
+  });
+  sel.innerHTML = html;
+  if(cur && groups.some(function(g){ return String(g&&g.id)===String(cur); })) sel.value = cur;
+}
 function bonusGroup(){ var el=document.getElementById('bonusGroup'); return (el&&el.value)||''; }
 function bonusGroupById(id){ try{ return (id&&typeof grpById==='function')?grpById(id):null; }catch(e){ return null; } }
 function bonusHeaders(scope){
