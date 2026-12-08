@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.08.136';
+    const APP_VERSION = '2026.12.08.137';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -4583,11 +4583,30 @@
       if(ta.length<2||tb.length<2) return false;
       const ka=personNameKey(a), kb=personNameKey(b);
       if(ka && kb && ka===kb) return true;
-      // تطابق مرن: نفس البداية والنهاية، والأقصر مجموعة جزئية من الأطول (يتحمل اختلاف اسم الأب)
       if(ta[0]!==tb[0]) return false;
-      if(ta[ta.length-1]!==tb[tb.length-1]) return false;
-      const sh=(ta.length<=tb.length)?ta:tb, lo=(ta.length<=tb.length)?tb:ta;
-      return sh.every(t=>lo.indexOf(t)>-1);
+      function _lastEq(x,y){
+        if(x===y) return true;
+        const parts=['عبد','ابو','ابي','بن','ابن','ام'];
+        for(const p of parts){ if(x===p+y || y===p+x) return true; }
+        return false;
+      }
+      // تطابق مرن: نفس البداية والنهاية (مع تسامح عبد/ابو في العائلة)، والأقصر مجموعة جزئية من الأطول
+      if(_lastEq(ta[ta.length-1], tb[tb.length-1])){
+        const sh=(ta.length<=tb.length)?ta:tb, lo=(ta.length<=tb.length)?tb:ta;
+        // السماح بأن يختلف عنصر واحد بسبب دمج/فك "عبد" في اسم العائلة
+        let misses=0;
+        for(const tok of sh){ if(lo.indexOf(tok)>-1) continue; misses++; }
+        if(misses<=1) return true;
+      }
+      // محاولة ثانية: قارن بعد إزالة "عبد" من بداية رموز الأسماء المركبة
+      const na=ta.map(x=>x.replace(/^(عبد|ابو|ابي|بن|ابن|ام)/,'')||x);
+      const nb=tb.map(x=>x.replace(/^(عبد|ابو|ابي|بن|ابن|ام)/,'')||x);
+      if(na[0]===nb[0] && na[na.length-1]===nb[nb.length-1]){
+        const sh=(na.length<=nb.length)?na:nb, lo=(na.length<=nb.length)?nb:na;
+        let misses=0; for(const tok of sh){ if(lo.indexOf(tok)>-1) continue; misses++; }
+        if(misses<=1) return true;
+      }
+      return false;
     }
     // مجموعة سجلات الكادر التي تمثل الشخص نفسه + السجل المرجعي المعتمد
     let _staffGroupCache=null,_staffGroupSig='';
@@ -7936,8 +7955,21 @@ function dutyBadge(state){
   return '<span class="badge rounded-pill" style="background:#94a3b8">—</span>';
 }
 
+function shNormNum(v){ return String(v==null?'':v).replace(/[^\d]/g,'').trim(); }
+function isNonPersonName(name){
+  const n = normalizeArabic(String(name||'')).trim();
+  if(!n) return false;
+  const exact = ['تامين سائقين','تامين سائق','تامين','سائقين','نوبه','مناوبه','فرقه','دوام','لا يوجد','غير معروف'];
+  if(exact.includes(n)) return true;
+  if(/^تامين(\s|$)/.test(n)) return true;
+  return false;
+}
+function bonusOverrides(){ return getLS('bonusOverrides',{hidden:{},renames:{},merges:{}}); }
+function saveBonusOverrides(v){ setLS('bonusOverrides', v||{hidden:{},renames:{},merges:{}}); }
+function bonusKeyForRow(x){ return x.number ? ('N:'+shNormNum(x.number)) : ('M:'+personNameKey(x.name||x.main||'')); }
 function shKey(num,name){
-  if(num) return 'N:'+num;
+  const n = shNormNum(num);
+  if(n) return 'N:'+n;
   const pk = personNameKey(name||'');
   return 'M:' + (pk || normalizeArabic(name||''));
 }
@@ -7957,11 +7989,16 @@ function staffHoursData(opts){
   const summary=new Map();
   // الفصل والفرز حسب الرقم الوظيفي فقط (يمنع تكرار نفس الشخص بأسماء ثلاثية/ثنائية مختلفة)
   const reg=(num,name,role,weight)=>{
-    const key=shKey(num,name);
+    const nNum = shNormNum(num);
+    const nmClean=String(name||'').trim();
+    if(!nNum && isNonPersonName(nmClean)) return null;
+    const key=shKey(nNum,name);
     let e=summary.get(key);
-    if(!e){ e={key,number:num||'',nameCnt:{},roles:[],field:0,office:0,count:0,inH:0,outH:0,holiday:0,friH:0,satH:0,offH:0,reports:[]}; summary.set(key,e); }
-    if(name) e.nameCnt[name]=(e.nameCnt[name]||0)+(weight||1);
-    if(role&&!e.roles.includes(role)) e.roles.push(role);
+    if(!e){ e={key,number:nNum||'',nameCnt:{},roles:[],field:0,office:0,count:0,inH:0,outH:0,holiday:0,friH:0,satH:0,offH:0,reports:[]}; summary.set(key,e); }
+    if(nNum && !e.number) e.number=nNum;
+    if(nmClean) e.nameCnt[nmClean]=(e.nameCnt[nmClean]||0)+(weight||1);
+    const rl=String(role||'').trim();
+    if(rl && !e.roles.includes(rl)) e.roles.push(rl);
     return e;
   };
   // اسم القاعدة هو الاسم المرجعي (وزن أعلى) لضمان ثبات الاسم مع بقاء الأسماء الأخرى كـ"يظهر أيضاً"
@@ -7983,7 +8020,10 @@ function staffHoursData(opts){
       const key=shKey(num,C.name);
       if(seenKeys.has(key)) return; // منع احتساب نفس الشخص مرتين في البلاغ نفسه بعد دمج الاسم بالرقم الوظيفي
       seenKeys.add(key);
+      const nmClean=String(C.name||'').trim();
+      if(!shNormNum(num) && isNonPersonName(nmClean)) return;
       const e=reg(num,C.name,C.title);
+      if(!e) return;
       const office=(staffModeOf(s,r)==='مكتبي');
       if(office)e.office+=h;else e.field+=h;
       e.inH+=du.inH; e.outH+=du.outH;
@@ -9887,6 +9927,61 @@ function bonusScopeTag(scope){ return scope==='field'?'ميداني':scope==='of
 function bonusGrade(h){ h=Number(h)||0; return h>=30?'A':(h>=20?'B':(h>=10?'C':(h>=0?'D':''))); }
 function bonusEvalFormula(r){ return 'IF(C'+r+'>=30,"A",IF(C'+r+'>=20,"B",IF(C'+r+'>=10,"C",IF(C'+r+'>=0,"D",""))))'; }
 function bonusIsRound(m){ return /جولة|جولات|تفقد/.test(String(m||'')); }
+function bonusApplyOverrides(rows){
+  var ov=bonusOverrides()||{};
+  var hidden=ov.hidden||{};
+  var renames=ov.renames||{};
+  var merges=ov.merges||{}; // fromKey -> toKey
+  rows = rows.map(function(x){
+    var k=bonusKeyForRow(x);
+    var rn=renames[k];
+    if(rn){
+      if(rn.name) x.name=rn.name;
+      if(rn.number!==undefined && rn.number!=='') x.number=shNormNum(rn.number);
+      if(rn.role!==undefined) x.role=rn.role;
+      x._renamed=true;
+    }
+    x._bkey=bonusKeyForRow(x);
+    x._hidden=!!hidden[k] || !!hidden[x._bkey];
+    return x;
+  }).filter(function(x){ return !x._hidden; });
+  var by={}; rows.forEach(function(x){ by[x._bkey]=x; });
+  var used={};
+  var out=[];
+  rows.forEach(function(x){
+    if(used[x._bkey]) return;
+    var toKey=merges[x._bkey];
+    if(toKey && by[toKey] && toKey!==x._bkey){
+      var t2=by[toKey];
+      t2.outH=roundH((Number(t2.outH)||0)+(Number(x.outH)||0));
+      t2.rounds=roundH((Number(t2.rounds)||0)+(Number(x.rounds)||0));
+      if(!t2.number && x.number) t2.number=x.number;
+      if(!t2.role && x.role) t2.role=x.role;
+      var names=[t2.name].concat(t2.aliases||[]).concat([x.name]).concat(x.aliases||[]);
+      var uniq=[]; names.forEach(function(n){ n=String(n||'').trim(); if(!n) return; if(!uniq.some(function(z){return personNameKey(z)===personNameKey(n)||normalizeArabic(z)===normalizeArabic(n);} )) uniq.push(n); });
+      t2.name=uniq[0]||t2.name; t2.aliases=uniq.slice(1);
+      t2.grade=bonusGrade(t2.outH);
+      used[x._bkey]=true;
+      return;
+    }
+    out.push(x);
+  });
+  var merged=[]; var byNum={};
+  out.forEach(function(x){
+    var nn=shNormNum(x.number);
+    if(nn && byNum[nn]){
+      var t2=byNum[nn];
+      t2.outH=roundH((Number(t2.outH)||0)+(Number(x.outH)||0));
+      t2.rounds=roundH((Number(t2.rounds)||0)+(Number(x.rounds)||0));
+      if(!t2.role && x.role) t2.role=x.role;
+      var names=[t2.name].concat(t2.aliases||[]).concat([x.name]).concat(x.aliases||[]);
+      var uniq=[]; names.forEach(function(n){ n=String(n||'').trim(); if(!n) return; if(!uniq.some(function(z){return personNameKey(z)===personNameKey(n)||normalizeArabic(z)===normalizeArabic(n);} )) uniq.push(n); });
+      t2.name=uniq[0]||t2.name; t2.aliases=uniq.slice(1);
+      t2.grade=bonusGrade(t2.outH);
+    } else { merged.push(x); if(nn) byNum[nn]=x; }
+  });
+  return merged;
+}
 function bonusRows(opts){
   opts=opts||{};
   var from=(opts.from!==undefined)?opts.from:((document.getElementById('bonusFrom')||{}).value||'');
@@ -9903,54 +9998,173 @@ function bonusRows(opts){
       var isF=(rp.mode!=='مكتبي');
       var oh=Number(rp.outH)||0;
       if(oh){ if(isF) fOut+=oh; else oOut+=oh; }
-      if(bonusIsRound(rp.missionType)){ var hh=Number(rp.hours)||0; if(isF) fRound+=hh; else oRound+=hh; }
+      if(bonusIsRound(rp.missionType)){
+        var h=Number(rp.hours)||0;
+        if(h){ if(isF) fRound+=h; else oRound+=h; }
+      }
     });
-    fOut=roundH(fOut); oOut=roundH(oOut); fRound=roundH(fRound); oRound=roundH(oRound);
-    var outH=(scope==='field')?fOut:(scope==='office')?oOut:roundH(fOut+oOut);
-    var rounds=(scope==='field')?fRound:(scope==='office')?oRound:roundH(fRound+oRound);
-    return {number:e.number,name:e.name,aliases:e.aliases||[],role:e.role||'',fieldOut:fOut,officeOut:oOut,
-      outH:outH,rounds:rounds,grade:bonusGrade(outH),count:e.count};
-  }).sort(function(a,b){ return normalizeArabic(a.name).localeCompare(normalizeArabic(b.name),'ar')||cmpNum(a.number,b.number); });
-  return {rows:rows,from:from,to:to,scope:scope,group:g,
-    totOut:roundH(rows.reduce(function(s,x){return s+x.outH;},0)),
-    totRounds:roundH(rows.reduce(function(s,x){return s+x.rounds;},0)),
-    reportCount:D.reportCount};
+    var outH=roundH(scope==='field'?fOut:(scope==='office'?oOut:(fOut+oOut)));
+    var rounds=roundH(scope==='field'?fRound:(scope==='office'?oRound:(fRound+oRound)));
+    return {key:e.key,number:e.number,name:e.name,aliases:e.aliases||[],role:e.role||'',outH:outH,rounds:rounds,grade:bonusGrade(outH)};
+  }).filter(function(x){ return x.outH>0 || x.rounds>0; });
+  rows = bonusApplyOverrides(rows);
+  rows.sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'ar'); });
+  var totOut=roundH(rows.reduce(function(s,x){return s+(Number(x.outH)||0);},0));
+  var totRounds=roundH(rows.reduce(function(s,x){return s+(Number(x.rounds)||0);},0));
+  return {rows:rows,from:from,to:to,scope:scope,group:g,reportCount:reports.length,totOut:totOut,totRounds:totRounds};
 }
-function bonusPopulateGroups(){
-  var sel=document.getElementById('bonusGroup'); if(!sel) return;
-  var list=(typeof grpSorted==='function')?grpSorted():[];
-  var cur=sel.value;
-  sel.innerHTML='<option value="">— كل البلاغات —</option>'+list.map(function(g){
-    return '<option value="'+g.id+'">'+esc(g.name)+' ('+((g.reportIds||[]).length)+' بلاغ)</option>';
-  }).join('');
-  if(cur&&list.some(function(g){return g.id===cur;})) sel.value=cur;
-}
-function bonusFillPeriod(){
-  var ds=getLS(LS_KEYS.reports,[]).map(function(r){return r.reportDate;}).filter(Boolean).sort();
-  var f=document.getElementById('bonusFrom'),t=document.getElementById('bonusTo');
-  if(f)f.value=ds[0]||''; if(t)t.value=ds[ds.length-1]||'';
-  bonusRender();
-}
-function bonusFillGroupPeriod(){
-  var g=bonusGroupById(bonusGroup());
-  if(!g) return showAlert('اختر مجموعة محفوظة أولاً.','warning');
-  var f=document.getElementById('bonusFrom'),t=document.getElementById('bonusTo');
-  if(f)f.value=g.from||''; if(t)t.value=g.to||'';
-  bonusRender();
-}
+
 function bonusRender(){
   var box=document.getElementById('bonusPreview'); if(!box) return;
   var D=bonusRows();
   var meta=document.getElementById('bonusMeta');
-  if(meta) meta.innerHTML='<b>النطاق:</b> '+esc(D.group?D.group.name:'كل البلاغات')+' &nbsp;—&nbsp; <b>الاحتساب:</b> '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope)+' &nbsp;—&nbsp; <b>عدد البلاغات:</b> '+D.reportCount+' &nbsp;—&nbsp; <b>عدد الكوادر:</b> '+D.rows.length;
+  var ov=bonusOverrides()||{}; var hiddenCount=Object.keys(ov.hidden||{}).filter(function(k){return ov.hidden[k];}).length;
+  if(meta) meta.innerHTML='<b>النطاق:</b> '+esc(D.group?D.group.name:'كل البلاغات')+' &nbsp;—&nbsp; <b>الاحتساب:</b> '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope)+' &nbsp;—&nbsp; <b>عدد البلاغات:</b> '+D.reportCount+' &nbsp;—&nbsp; <b>عدد الكوادر:</b> '+D.rows.length
+    + (hiddenCount? ' &nbsp;—&nbsp; <span class="text-warning">مخفي: '+hiddenCount+'</span> <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="bonusUnhideAll()">إظهار الكل</button>':'');
   if(!D.rows.length){ box.innerHTML='<div class="text-muted">لا توجد كوادر ضمن النطاق المحدد.</div>'; return; }
-  var hs=bonusHeaders(D.scope);
+  var hs=bonusHeaders(D.scope).concat(['إجراءات']);
   box.innerHTML='<div class="table-responsive"><table class="table table-bordered table-sm align-middle mb-0">'
-    +'<colgroup><col style="width:26%"><col style="width:18%"><col style="width:28%"><col style="width:20%"><col style="width:8%"></colgroup>'
     +'<thead class="table-light"><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
-    +'<tbody>'+D.rows.map(function(x){ return '<tr><td>'+esc(x.name)+(x.aliases.length?'<div class="small text-muted">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td>'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.rounds)+'</td><td><b>'+esc(x.grade)+'</b></td></tr>'; }).join('')+'</tbody>'
-    +'<tfoot><tr class="table-light fw-bold"><td>المجموع</td><td></td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td></tr></tfoot>'
-    +'</table></div>';
+    +'<tbody>'+D.rows.map(function(x){
+      var bkey=x._bkey||bonusKeyForRow(x);
+      var num=esc(x.number||'');
+      return '<tr>'
+        +'<td>'+esc(x.name||'')+(x.number?'<div class="small text-muted">رقم وظيفي: '+num+'</div>':'<div class="small text-danger">بدون رقم وظيفي</div>')+(x.aliases&&x.aliases.length?'<div class="small text-muted">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td>'
+        +'<td>'+esc(x.role||'')+'</td>'
+        +'<td>'+fmtH(x.outH)+'</td>'
+        +'<td>'+fmtH(x.rounds)+'</td>'
+        +'<td><b>'+esc(x.grade)+'</b></td>'
+        +'<td style="white-space:nowrap">'
+          +'<button class="btn btn-sm btn-outline-primary py-0 px-1 me-1" title="تعديل الاسم/الرقم" onclick="bonusEditPerson(decodeURIComponent(\''+encodeURIComponent(bkey)+'\'))"><i class="fas fa-pen"></i></button>'
+          +'<button class="btn btn-sm btn-outline-success py-0 px-1 me-1" title="تطبيق على كل التقارير" onclick="bonusApplyToReports(decodeURIComponent(\''+encodeURIComponent(bkey)+'\'))"><i class="fas fa-check-double"></i></button>'
+          +'<button class="btn btn-sm btn-outline-warning py-0 px-1 me-1" title="دمج مع..." onclick="bonusMergePerson(decodeURIComponent(\''+encodeURIComponent(bkey)+'\'))"><i class="fas fa-code-merge"></i></button>'
+          +'<button class="btn btn-sm btn-outline-danger py-0 px-1" title="إخفاء من الكشف" onclick="bonusHidePerson(decodeURIComponent(\''+encodeURIComponent(bkey)+'\'))"><i class="fas fa-eye-slash"></i></button>'
+        +'</td>'
+      +'</tr>';
+    }).join('')+'</tbody>'
+    +'<tfoot><tr class="table-light fw-bold"><td>المجموع</td><td></td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td><td></td></tr></tfoot>'
+    +'</table></div>'
+    +'<div class="small text-muted mt-2">* «تطبيق على كل التقارير» يحدّث الاسم/الرقم الوظيفي في كل تقارير البلاغات المخزنة لهذا الشخص (حسب الرقم الوظيفي أو تطابق الاسم).</div>';
+}
+
+function bonusFindRowByKey(key){
+  var D=bonusRows();
+  return (D.rows||[]).find(function(x){ return (x._bkey||bonusKeyForRow(x))===key; }) || null;
+}
+function bonusEditPerson(key){
+  var row = bonusFindRowByKey(key);
+  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
+  var name = prompt('تعديل اسم الكادر:', row.name||'');
+  if(name===null) return;
+  name = String(name||'').trim();
+  if(!name){ showAlert('الاسم مطلوب.','warning'); return; }
+  var number = prompt('الرقم الوظيفي (اتركه فارغاً إن لم يوجد):', row.number||'');
+  if(number===null) return;
+  number = shNormNum(number);
+  var role = prompt('المسمى الوظيفي:', row.role||'');
+  if(role===null) return;
+  role = String(role||'').trim();
+  var ov=bonusOverrides(); ov.renames=ov.renames||{};
+  ov.renames[key] = {name:name, number:number, role:role};
+  // if number changed, also map old key to new key via merge/hide? keep simple
+  saveBonusOverrides(ov);
+  bonusRender();
+  showAlert('تم حفظ التعديل في كشف المكافآت. لتحديث البيانات الأصلية في كل التقارير اضغط زر "تطبيق على كل التقارير".','success');
+}
+function bonusHidePerson(key){
+  var row = bonusFindRowByKey(key);
+  var label = row ? row.name : key;
+  if(!confirm('إخفاء "'+label+'" من كشف المكافآت؟ (لن يحذف من التقارير الأصلية)')) return;
+  var ov=bonusOverrides(); ov.hidden=ov.hidden||{}; ov.hidden[key]=true; saveBonusOverrides(ov); bonusRender();
+}
+function bonusUnhideAll(){
+  var ov=bonusOverrides(); ov.hidden={}; saveBonusOverrides(ov); bonusRender();
+}
+function bonusMergePerson(key){
+  var row = bonusFindRowByKey(key);
+  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
+  var target = prompt('اكتب الرقم الوظيفي للشخص الهدف (الأفضل) أو الاسم الكامل كما يظهر في الكشف لدمج "'+(row.name||'')+'" معه:', '');
+  if(target===null) return;
+  target = String(target||'').trim();
+  if(!target) return;
+  var D=bonusRows();
+  var tNum = shNormNum(target);
+  var targetRow = (D.rows||[]).find(function(x){
+    var k=x._bkey||bonusKeyForRow(x);
+    if(k===key) return false;
+    if(tNum && shNormNum(x.number)===tNum) return true;
+    if(!tNum && (personNameKey(x.name)===personNameKey(target) || normalizeArabic(x.name)===normalizeArabic(target))) return true;
+    return false;
+  });
+  if(!targetRow){ showAlert('لم يتم العثور على الشخص الهدف في الكشف الحالي. تأكد من الرقم/الاسم.','warning'); return; }
+  if(!confirm('دمج "'+(row.name||'')+'" داخل "'+(targetRow.name||'')+'"؟')) return;
+  var ov=bonusOverrides(); ov.merges=ov.merges||{};
+  ov.merges[key] = targetRow._bkey||bonusKeyForRow(targetRow);
+  // also hide source key
+  ov.hidden=ov.hidden||{}; ov.hidden[key]=true;
+  // propagate number to target rename if source has number and target doesn't
+  if(!shNormNum(targetRow.number) && shNormNum(row.number)){
+    ov.renames=ov.renames||{};
+    var tk=targetRow._bkey||bonusKeyForRow(targetRow);
+    ov.renames[tk]=Object.assign({}, ov.renames[tk]||{}, {number: shNormNum(row.number)});
+  }
+  saveBonusOverrides(ov); bonusRender();
+  showAlert('تم الدمج في الكشف. لتثبيت الدمج على كل التقارير اضغط "تطبيق على كل التقارير" على السجل النهائي.','success');
+}
+function bonusApplyToReports(key){
+  var row = bonusFindRowByKey(key);
+  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
+  var name = String(row.name||'').trim();
+  var number = shNormNum(row.number);
+  if(!name && !number){ showAlert('لا يوجد اسم/رقم لتطبيقه.','warning'); return; }
+  if(!confirm('سيتم تحديث الاسم/الرقم الوظيفي لهذا الشخص في كل تقارير البلاغات المخزنة.\n\nالاسم: '+name+'\nالرقم: '+(number||'—')+'\n\nهل تريد المتابعة؟')) return;
+  var reports = getLS(LS_KEYS.reports,[]) || [];
+  var changedReports=0, changedRows=0;
+  reports.forEach(function(r){
+    var touched=false;
+    (r.staff||[]).forEach(function(s){
+      var sn = shNormNum(s.number);
+      var same = false;
+      if(number && sn && number===sn) same=true;
+      else if(!number || !sn){
+        // match by name when number missing on one side
+        if(name && (personNameKey(s.name)===personNameKey(name) || samePersonName(s.name,name) || normalizeArabic(s.name||'')===normalizeArabic(name))) same=true;
+      } else {
+        // both numbers exist but different - no
+        same=false;
+      }
+      if(!same) return;
+      if(name && String(s.name||'').trim()!==name){ s.name=name; changedRows++; touched=true; }
+      if(number && shNormNum(s.number)!==number){ s.number=number; changedRows++; touched=true; }
+      // keep role if existing; if row has role and staff missing, fill
+      if(row.role && !String(s.role||'').trim()){ s.role=row.role; changedRows++; touched=true; }
+    });
+    if(touched) changedReports++;
+  });
+  if(changedReports>0){
+    setLS(LS_KEYS.reports, reports);
+    if(typeof cloudQueueWrite==='function') cloudQueueWrite('reports');
+  }
+  // also update staff DB canonical name/number where matched
+  try{
+    var staff = getLS(LS_KEYS.staff,[]) || [];
+    var staffChanged=false;
+    staff.forEach(function(s){
+      var sn=shNormNum(s.number);
+      var same=false;
+      if(number && sn && number===sn) same=true;
+      else if(name && (personNameKey(s.name)===personNameKey(name) || samePersonName(s.name,name))) same=true;
+      if(!same) return;
+      if(name && s.name!==name){ s.name=name; staffChanged=true; }
+      if(number && shNormNum(s.number)!==number){ s.number=number; staffChanged=true; }
+    });
+    if(staffChanged){ setLS(LS_KEYS.staff, staff); if(typeof cloudQueueWrite==='function') cloudQueueWrite('staff'); }
+  }catch(e){}
+  // clean aliases/overrides for this key since applied
+  var ov=bonusOverrides(); if(ov.renames && ov.renames[key]){ delete ov.renames[key]; saveBonusOverrides(ov); }
+  if(typeof renderAll==='function') try{ renderAll(); }catch(e){}
+  bonusRender();
+  showAlert('تم تطبيق التعديل على '+changedReports+' تقرير ('+changedRows+' تحديث حقل).'+(changedReports? ' سيتم حفظها سحابياً عند توفر الاتصال/تسجيل الدخول.':''),'success');
 }
 function bonusOnShow(){ try{ bonusPopulateGroups(); }catch(e){} try{ bonusRender(); }catch(e){} }
 function styleBonusWS(ws,aoa,dataStart,dataEnd,totalRow){
