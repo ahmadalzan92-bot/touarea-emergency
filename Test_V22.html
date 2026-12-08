@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.08.138';
+    const APP_VERSION = '2026.12.08.139';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -9911,7 +9911,7 @@ function renderCentralGroups(){
 }
 // ======================== احتساب مكافآت الطوارئ ========================
 var BONUS_TITLE='تفاصيل مكافئة مناوبي مديرية اشغال ';
-var BONUS_HEADERS=['الاسم','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
+var BONUS_HEADERS=['الاسم','الرقم الوظيفي','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
 var BONUS_SCOPE_LABEL={all:'الكل (ميداني + مكتبي)',field:'ميداني فقط',office:'مكتبي فقط'};
 function bonusScope(){ var el=document.getElementById('bonusScope'); return (el&&el.value)||'all'; }
 function bonusPopulateGroups(){
@@ -9933,14 +9933,14 @@ function bonusGroup(){ var el=document.getElementById('bonusGroup'); return (el&
 function bonusGroupById(id){ try{ return (id&&typeof grpById==='function')?grpById(id):null; }catch(e){ return null; } }
 function bonusHeaders(scope){
   var h=BONUS_HEADERS.slice();
-  if(scope==='field') h[2]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي';
-  else if(scope==='office') h[2]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي';
+  if(scope==='field') h[3]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي';
+  else if(scope==='office') h[3]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي';
   return h;
 }
 function bonusScopeTag(scope){ return scope==='field'?'ميداني':scope==='office'?'مكتبي':''; }
 // سلم التقييم المطابق حرفياً لمعادلة الملف الأصلي
 function bonusGrade(h){ h=Number(h)||0; return h>=30?'A':(h>=20?'B':(h>=10?'C':(h>=0?'D':''))); }
-function bonusEvalFormula(r){ return 'IF(C'+r+'>=30,"A",IF(C'+r+'>=20,"B",IF(C'+r+'>=10,"C",IF(C'+r+'>=0,"D",""))))'; }
+function bonusEvalFormula(r){ return 'IF(D'+r+'>=30,"A",IF(D'+r+'>=20,"B",IF(D'+r+'>=10,"C",IF(D'+r+'>=0,"D",""))))'; }
 function bonusIsRound(m){ return /جولة|جولات|تفقد/.test(String(m||'')); }
 function bonusApplyOverrides(rows){
   var ov=bonusOverrides()||{};
@@ -10037,14 +10037,17 @@ function bonusRender(){
   if(meta) meta.innerHTML='<b>النطاق:</b> '+esc(D.group?D.group.name:'كل البلاغات')+' &nbsp;—&nbsp; <b>الاحتساب:</b> '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope)+' &nbsp;—&nbsp; <b>عدد البلاغات:</b> '+D.reportCount+' &nbsp;—&nbsp; <b>عدد الكوادر:</b> '+D.rows.length
     + (hiddenCount? ' &nbsp;—&nbsp; <span class="text-warning">مخفي: '+hiddenCount+'</span> <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="bonusUnhideAll()">إظهار الكل</button>':'');
   if(!D.rows.length){ box.innerHTML='<div class="text-muted">لا توجد كوادر ضمن النطاق المحدد.</div>'; return; }
-  var hs=bonusHeaders(D.scope).concat(['إجراءات']);
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع ساعات الجولات','التقييم','إجراءات'];
+  // adjust outH header by scope
+  if(D.scope==='field') hs[3]='مجموع ساعات العمل الميداني خارج الدوام';
+  else if(D.scope==='office') hs[3]='مجموع ساعات العمل المكتبي خارج الدوام';
   box.innerHTML='<div class="table-responsive"><table class="table table-bordered table-sm align-middle mb-0">'
     +'<thead class="table-light"><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
     +'<tbody>'+D.rows.map(function(x){
       var bkey=x._bkey||bonusKeyForRow(x);
-      var num=esc(x.number||'');
       return '<tr>'
-        +'<td>'+esc(x.name||'')+(x.number?'<div class="small text-muted">رقم وظيفي: '+num+'</div>':'<div class="small text-danger">بدون رقم وظيفي</div>')+(x.aliases&&x.aliases.length?'<div class="small text-muted">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td>'
+        +'<td>'+esc(x.name||'')+(x.aliases&&x.aliases.length?'<div class="small text-muted">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td>'
+        +'<td>'+(x.number?esc(x.number):'<span class="text-danger">—</span>')+'</td>'
         +'<td>'+esc(x.role||'')+'</td>'
         +'<td>'+fmtH(x.outH)+'</td>'
         +'<td>'+fmtH(x.rounds)+'</td>'
@@ -10057,133 +10060,13 @@ function bonusRender(){
         +'</td>'
       +'</tr>';
     }).join('')+'</tbody>'
-    +'<tfoot><tr class="table-light fw-bold"><td>المجموع</td><td></td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td><td></td></tr></tfoot>'
+    +'<tfoot><tr class="table-light fw-bold"><td colspan="3">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td><td></td></tr></tfoot>'
     +'</table></div>'
     +'<div class="small text-muted mt-2">* «تطبيق على كل التقارير» يحدّث الاسم/الرقم الوظيفي في كل تقارير البلاغات المخزنة لهذا الشخص (حسب الرقم الوظيفي أو تطابق الاسم).</div>';
 }
-
-function bonusFindRowByKey(key){
-  var D=bonusRows();
-  return (D.rows||[]).find(function(x){ return (x._bkey||bonusKeyForRow(x))===key; }) || null;
-}
-function bonusEditPerson(key){
-  var row = bonusFindRowByKey(key);
-  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
-  var name = prompt('تعديل اسم الكادر:', row.name||'');
-  if(name===null) return;
-  name = String(name||'').trim();
-  if(!name){ showAlert('الاسم مطلوب.','warning'); return; }
-  var number = prompt('الرقم الوظيفي (اتركه فارغاً إن لم يوجد):', row.number||'');
-  if(number===null) return;
-  number = shNormNum(number);
-  var role = prompt('المسمى الوظيفي:', row.role||'');
-  if(role===null) return;
-  role = String(role||'').trim();
-  var ov=bonusOverrides(); ov.renames=ov.renames||{};
-  ov.renames[key] = {name:name, number:number, role:role};
-  // if number changed, also map old key to new key via merge/hide? keep simple
-  saveBonusOverrides(ov);
-  bonusRender();
-  showAlert('تم حفظ التعديل في كشف المكافآت. لتحديث البيانات الأصلية في كل التقارير اضغط زر "تطبيق على كل التقارير".','success');
-}
-function bonusHidePerson(key){
-  var row = bonusFindRowByKey(key);
-  var label = row ? row.name : key;
-  if(!confirm('إخفاء "'+label+'" من كشف المكافآت؟ (لن يحذف من التقارير الأصلية)')) return;
-  var ov=bonusOverrides(); ov.hidden=ov.hidden||{}; ov.hidden[key]=true; saveBonusOverrides(ov); bonusRender();
-}
-function bonusUnhideAll(){
-  var ov=bonusOverrides(); ov.hidden={}; saveBonusOverrides(ov); bonusRender();
-}
-function bonusMergePerson(key){
-  var row = bonusFindRowByKey(key);
-  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
-  var target = prompt('اكتب الرقم الوظيفي للشخص الهدف (الأفضل) أو الاسم الكامل كما يظهر في الكشف لدمج "'+(row.name||'')+'" معه:', '');
-  if(target===null) return;
-  target = String(target||'').trim();
-  if(!target) return;
-  var D=bonusRows();
-  var tNum = shNormNum(target);
-  var targetRow = (D.rows||[]).find(function(x){
-    var k=x._bkey||bonusKeyForRow(x);
-    if(k===key) return false;
-    if(tNum && shNormNum(x.number)===tNum) return true;
-    if(!tNum && (personNameKey(x.name)===personNameKey(target) || normalizeArabic(x.name)===normalizeArabic(target))) return true;
-    return false;
-  });
-  if(!targetRow){ showAlert('لم يتم العثور على الشخص الهدف في الكشف الحالي. تأكد من الرقم/الاسم.','warning'); return; }
-  if(!confirm('دمج "'+(row.name||'')+'" داخل "'+(targetRow.name||'')+'"؟')) return;
-  var ov=bonusOverrides(); ov.merges=ov.merges||{};
-  ov.merges[key] = targetRow._bkey||bonusKeyForRow(targetRow);
-  // also hide source key
-  ov.hidden=ov.hidden||{}; ov.hidden[key]=true;
-  // propagate number to target rename if source has number and target doesn't
-  if(!shNormNum(targetRow.number) && shNormNum(row.number)){
-    ov.renames=ov.renames||{};
-    var tk=targetRow._bkey||bonusKeyForRow(targetRow);
-    ov.renames[tk]=Object.assign({}, ov.renames[tk]||{}, {number: shNormNum(row.number)});
-  }
-  saveBonusOverrides(ov); bonusRender();
-  showAlert('تم الدمج في الكشف. لتثبيت الدمج على كل التقارير اضغط "تطبيق على كل التقارير" على السجل النهائي.','success');
-}
-function bonusApplyToReports(key){
-  var row = bonusFindRowByKey(key);
-  if(!row){ showAlert('لم يتم العثور على السجل.','warning'); return; }
-  var name = String(row.name||'').trim();
-  var number = shNormNum(row.number);
-  if(!name && !number){ showAlert('لا يوجد اسم/رقم لتطبيقه.','warning'); return; }
-  if(!confirm('سيتم تحديث الاسم/الرقم الوظيفي لهذا الشخص في كل تقارير البلاغات المخزنة.\n\nالاسم: '+name+'\nالرقم: '+(number||'—')+'\n\nهل تريد المتابعة؟')) return;
-  var reports = getLS(LS_KEYS.reports,[]) || [];
-  var changedReports=0, changedRows=0;
-  reports.forEach(function(r){
-    var touched=false;
-    (r.staff||[]).forEach(function(s){
-      var sn = shNormNum(s.number);
-      var same = false;
-      if(number && sn && number===sn) same=true;
-      else if(!number || !sn){
-        // match by name when number missing on one side
-        if(name && (personNameKey(s.name)===personNameKey(name) || samePersonName(s.name,name) || normalizeArabic(s.name||'')===normalizeArabic(name))) same=true;
-      } else {
-        // both numbers exist but different - no
-        same=false;
-      }
-      if(!same) return;
-      if(name && String(s.name||'').trim()!==name){ s.name=name; changedRows++; touched=true; }
-      if(number && shNormNum(s.number)!==number){ s.number=number; changedRows++; touched=true; }
-      // keep role if existing; if row has role and staff missing, fill
-      if(row.role && !String(s.role||'').trim()){ s.role=row.role; changedRows++; touched=true; }
-    });
-    if(touched) changedReports++;
-  });
-  if(changedReports>0){
-    setLS(LS_KEYS.reports, reports);
-    if(typeof cloudQueueWrite==='function') cloudQueueWrite('reports');
-  }
-  // also update staff DB canonical name/number where matched
-  try{
-    var staff = getLS(LS_KEYS.staff,[]) || [];
-    var staffChanged=false;
-    staff.forEach(function(s){
-      var sn=shNormNum(s.number);
-      var same=false;
-      if(number && sn && number===sn) same=true;
-      else if(name && (personNameKey(s.name)===personNameKey(name) || samePersonName(s.name,name))) same=true;
-      if(!same) return;
-      if(name && s.name!==name){ s.name=name; staffChanged=true; }
-      if(number && shNormNum(s.number)!==number){ s.number=number; staffChanged=true; }
-    });
-    if(staffChanged){ setLS(LS_KEYS.staff, staff); if(typeof cloudQueueWrite==='function') cloudQueueWrite('staff'); }
-  }catch(e){}
-  // clean aliases/overrides for this key since applied
-  var ov=bonusOverrides(); if(ov.renames && ov.renames[key]){ delete ov.renames[key]; saveBonusOverrides(ov); }
-  if(typeof renderAll==='function') try{ renderAll(); }catch(e){}
-  bonusRender();
-  showAlert('تم تطبيق التعديل على '+changedReports+' تقرير ('+changedRows+' تحديث حقل).'+(changedReports? ' سيتم حفظها سحابياً عند توفر الاتصال/تسجيل الدخول.':''),'success');
-}
 function bonusOnShow(){ try{ bonusPopulateGroups(); }catch(e){} try{ bonusRender(); }catch(e){} }
 function styleBonusWS(ws,aoa,dataStart,dataEnd,totalRow){
-  var N=6, thin={style:'thin',color:{rgb:'000000'}}, bd={top:thin,bottom:thin,left:thin,right:thin};
+  var N=(aoa&&aoa[0]?aoa[0].length:7), thin={style:'thin',color:{rgb:'000000'}}, bd={top:thin,bottom:thin,left:thin,right:thin};
   for(var R=0;R<aoa.length;R++)for(var C=0;C<N;C++){
     var a=XLSX.utils.encode_cell({r:R,c:C});
     if(!ws[a])ws[a]={t:'s',v:''};
@@ -10200,7 +10083,7 @@ function buildBonusWB(opts){
   opts=opts||{};
   var D=bonusRows(opts);
   var wb=XLSX.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
-  var N=6, aoa=[], blank=function(){return Array(N).fill('');};
+  var N=7, aoa=[], blank=function(){return Array(N).fill('');};
   var put=function(r,c,v){ while(aoa.length<=r) aoa.push(blank()); aoa[r][c]=v; };
   put(0,0,'وزارة الاشغال العامة والإسكان');
   put(1,0,'مديرية الطوارئ');
@@ -10208,23 +10091,23 @@ function buildBonusWB(opts){
   if(D.group) _bt+=' — مجموعة: '+D.group.name;
   if(D.scope&&D.scope!=='all') _bt+=' — احتساب '+BONUS_SCOPE_LABEL[D.scope];
   put(2,0,_bt);
-  bonusHeaders(D.scope).concat(['']).forEach(function(t,c){ put(3,c,t); });
+  bonusHeaders(D.scope).concat(['']).forEach(function(ti,c){ put(3,c,ti); });
   var n=D.rows.length, dataStart=5, dataEnd=n?4+n:4, totalRow=n?5+n:null;
-  D.rows.forEach(function(x,i){ put(dataStart+i,0,x.name); put(dataStart+i,1,x.role||''); put(dataStart+i,2,x.outH); put(dataStart+i,3,x.rounds); put(dataStart+i,4,x.grade); });
+  D.rows.forEach(function(x,i){ put(dataStart+i,0,x.name); put(dataStart+i,1,x.number||''); put(dataStart+i,2,x.role||''); put(dataStart+i,3,x.outH); put(dataStart+i,4,x.rounds); put(dataStart+i,5,x.grade); });
   if(n) put(totalRow,0,'المجموع');
   var ws=XLSX.utils.aoa_to_sheet(aoa);
-  // المعادلات: تقييم الاستحقاق لكل صف + مجاميع الساعات (بنفس معادلات الملف الأصلي)
-  D.rows.forEach(function(x,i){ var er=6+i; ws['E'+er]={t:'s',f:bonusEvalFormula(er),v:x.grade}; });
+  // المعادلات: تقييم الاستحقاق لكل صف + مجاميع الساعات (عمود D = مجموع الساعات خارج الدوام)
+  D.rows.forEach(function(x,i){ var er=6+i; ws['F'+er]={t:'s',f:bonusEvalFormula(er),v:x.grade}; });
   if(n){
     var tr=6+n;
-    ws['C'+tr]={t:'n',f:'SUM(C6:C'+(5+n)+')',v:D.totOut};
-    ws['D'+tr]={t:'n',f:'SUM(D6:D'+(5+n)+')',v:D.totRounds};
+    ws['D'+tr]={t:'n',f:'SUM(D6:D'+(5+n)+')',v:D.totOut};
+    ws['E'+tr]={t:'n',f:'SUM(E6:E'+(5+n)+')',v:D.totRounds};
   }
-  var merges=[{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}},{s:{r:2,c:0},e:{r:2,c:5}}];
-  [0,1,2,3,4,5].forEach(function(c){ merges.push({s:{r:3,c:c},e:{r:4,c:c}}); });
-  if(n) merges.push({s:{r:5+n,c:0},e:{r:5+n,c:1}});
+  var merges=[{s:{r:0,c:0},e:{r:0,c:6}},{s:{r:1,c:0},e:{r:1,c:6}},{s:{r:2,c:0},e:{r:2,c:6}}];
+  [0,1,2,3,4,5,6].forEach(function(c){ merges.push({s:{r:3,c:c},e:{r:4,c:c}}); });
+  if(n) merges.push({s:{r:5+n,c:0},e:{r:5+n,c:2}});
   ws['!merges']=merges;
-  ws['!cols']=[{wch:28},{wch:26},{wch:26},{wch:22},{wch:16},{wch:12}];
+  ws['!cols']=[{wch:28},{wch:14},{wch:24},{wch:26},{wch:20},{wch:16},{wch:12}];
   styleBonusWS(ws,aoa,n?dataStart:4,n?dataEnd:4,totalRow);
   addExcelFooter(ws);
   XLSX.utils.book_append_sheet(wb,ws,'مكافآت الطوارئ');
@@ -10242,13 +10125,15 @@ function bonusPrint(){
   var D=bonusRows();
   if(!D.rows.length) return showAlert('لا توجد كوادر للطباعة.','warning');
   var w=window.open('','_blank'); if(!w) return showAlert('اسمح بالنوافذ المنبثقة لإتمام الطباعة.','warning');
-  var hs=bonusHeaders(D.scope);
-  var rows=D.rows.map(function(x,i){ return '<tr><td class="c-m">'+(i+1)+'</td><td class="c-name">'+esc(x.name)+(x.aliases.length?'<div class="alias">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td class="c-role">'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.rounds)+'</td><td class="c-grade">'+esc(x.grade)+'</td></tr>'; }).join('');
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع ساعات الجولات','التقييم'];
+  if(D.scope==='field') hs[3]='مجموع ساعات العمل الميداني خارج الدوام';
+  else if(D.scope==='office') hs[3]='مجموع ساعات العمل المكتبي خارج الدوام';
+  var rows=D.rows.map(function(x,i){ return '<tr><td class="c-m">'+(i+1)+'</td><td class="c-name">'+esc(x.name)+(x.aliases.length?'<div class="alias">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td>'+esc(x.number||'')+'</td><td class="c-role">'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.rounds)+'</td><td class="c-grade">'+esc(x.grade)+'</td></tr>'; }).join('');
   var sub=esc(shPeriodLabel(D.from,D.to))+' — النطاق: '+esc(D.group?D.group.name:'كل البلاغات')+' — الاحتساب: '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope);
   w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>احتساب مكافآت الطوارئ</title>'
     +'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">'
     +'<style>'
-    +'@page{size:A4 portrait;margin:10mm 8mm}'
+    +'@page{size:A4 landscape;margin:10mm 8mm}'
     +'*{box-sizing:border-box}'
     +'html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     +'body{font-family:Cairo,Arial,sans-serif;margin:0;color:#111;font-size:11px}'
@@ -10263,15 +10148,15 @@ function bonusPrint(){
     +'.alias{font-size:8.5px;color:#666}'
     +'.c-grade{font-weight:700}'
     +'.pc{position:fixed;bottom:0;left:0;right:0;text-align:center;font-size:9px;color:#444;border-top:1px solid #bbb;padding-top:2px}'
-    +'col.c1{width:6%}col.c2{width:25%}col.c3{width:17%}col.c4{width:27%}col.c5{width:17%}col.c6{width:8%}'
+    +'col.c1{width:5%}col.c2{width:22%}col.c3{width:10%}col.c4{width:15%}col.c5{width:24%}col.c6{width:16%}col.c7{width:8%}'
     +'</style></head><body>'
     +'<h1>وزارة الاشغال العامة والإسكان</h1>'
     +'<h2>مديرية الطوارئ — '+esc(BONUS_TITLE+ACTIVE_DIR.short)+'</h2>'
     +'<div class="sub">'+sub+'</div>'
-    +'<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"></colgroup>'
+    +'<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"></colgroup>'
     +'<thead><tr><th>م</th>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
     +'<tbody>'+rows+'</tbody>'
-    +'<tfoot><tr><td colspan="3">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td></tr></tfoot></table>'
+    +'<tfoot><tr><td colspan="4">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td></tr></tfoot></table>'
     +'<div class="pc">إعداد وتصميم المهندس أحمد الزن — صدر هذا التقرير آلياً من نظام طوارئ الأشغال</div>'
     +'<script>setTimeout(function(){print()},700)<\/script></body></html>');
   w.document.close();
