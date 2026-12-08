@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.08.139';
+    const APP_VERSION = '2026.12.08.140';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -9911,7 +9911,7 @@ function renderCentralGroups(){
 }
 // ======================== احتساب مكافآت الطوارئ ========================
 var BONUS_TITLE='تفاصيل مكافئة مناوبي مديرية اشغال ';
-var BONUS_HEADERS=['الاسم','الرقم الوظيفي','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
+var BONUS_HEADERS=['الاسم','الرقم الوظيفي','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الأعمال غير الجولات التفقدية','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
 var BONUS_SCOPE_LABEL={all:'الكل (ميداني + مكتبي)',field:'ميداني فقط',office:'مكتبي فقط'};
 function bonusScope(){ var el=document.getElementById('bonusScope'); return (el&&el.value)||'all'; }
 function bonusPopulateGroups(){
@@ -9933,8 +9933,8 @@ function bonusGroup(){ var el=document.getElementById('bonusGroup'); return (el&
 function bonusGroupById(id){ try{ return (id&&typeof grpById==='function')?grpById(id):null; }catch(e){ return null; } }
 function bonusHeaders(scope){
   var h=BONUS_HEADERS.slice();
-  if(scope==='field') h[3]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي';
-  else if(scope==='office') h[3]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي';
+  if(scope==='field'){ h[3]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال الميدانية (غير الجولات)'; h[5]='مجموع ساعات الجولات التفقدية الميدانية'; }
+  else if(scope==='office'){ h[3]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال المكتبية (غير الجولات)'; h[5]='مجموع ساعات الجولات التفقدية المكتبية'; }
   return h;
 }
 function bonusScopeTag(scope){ return scope==='field'?'ميداني':scope==='office'?'مكتبي':''; }
@@ -9970,6 +9970,7 @@ function bonusApplyOverrides(rows){
       var t2=by[toKey];
       t2.outH=roundH((Number(t2.outH)||0)+(Number(x.outH)||0));
       t2.rounds=roundH((Number(t2.rounds)||0)+(Number(x.rounds)||0));
+      t2.nonRound=roundH((Number(t2.nonRound)||0)+(Number(x.nonRound)||0));
       if(!t2.number && x.number) t2.number=x.number;
       if(!t2.role && x.role) t2.role=x.role;
       var names=[t2.name].concat(t2.aliases||[]).concat([x.name]).concat(x.aliases||[]);
@@ -9988,6 +9989,7 @@ function bonusApplyOverrides(rows){
       var t2=byNum[nn];
       t2.outH=roundH((Number(t2.outH)||0)+(Number(x.outH)||0));
       t2.rounds=roundH((Number(t2.rounds)||0)+(Number(x.rounds)||0));
+      t2.nonRound=roundH((Number(t2.nonRound)||0)+(Number(x.nonRound)||0));
       if(!t2.role && x.role) t2.role=x.role;
       var names=[t2.name].concat(t2.aliases||[]).concat([x.name]).concat(x.aliases||[]);
       var uniq=[]; names.forEach(function(n){ n=String(n||'').trim(); if(!n) return; if(!uniq.some(function(z){return personNameKey(z)===personNameKey(n)||normalizeArabic(z)===normalizeArabic(n);} )) uniq.push(n); });
@@ -10008,7 +10010,7 @@ function bonusRows(opts){
   var reports=(all||[]).filter(function(r){ return (!from||r.reportDate>=from)&&(!to||r.reportDate<=to); });
   var D=staffHoursData({reports:reports,from:from,to:to});
   var rows=D.rows.map(function(e){
-    var fOut=0,oOut=0,fRound=0,oRound=0;
+    var fOut=0,oOut=0,fRound=0,oRound=0,fNon=0,oNon=0;
     (e.reports||[]).forEach(function(rp){
       var isF=(rp.mode!=='مكتبي');
       var oh=Number(rp.outH)||0;
@@ -10016,17 +10018,23 @@ function bonusRows(opts){
       if(bonusIsRound(rp.missionType)){
         var h=Number(rp.hours)||0;
         if(h){ if(isF) fRound+=h; else oRound+=h; }
+      } else {
+        if(oh){ if(isF) fNon+=oh; else oNon+=oh; }
       }
     });
     var outH=roundH(scope==='field'?fOut:(scope==='office'?oOut:(fOut+oOut)));
     var rounds=roundH(scope==='field'?fRound:(scope==='office'?oRound:(fRound+oRound)));
-    return {key:e.key,number:e.number,name:e.name,aliases:e.aliases||[],role:e.role||'',outH:outH,rounds:rounds,grade:bonusGrade(outH)};
-  }).filter(function(x){ return x.outH>0 || x.rounds>0; });
+    var nonRound=roundH(scope==='field'?fNon:(scope==='office'?oNon:(fNon+oNon)));
+    // ضمان التطابق مع الإجمالي
+    if(roundH(outH - rounds) !== nonRound) nonRound = roundH(Math.max(0,outH-rounds));
+    return {key:e.key,number:e.number,name:e.name,aliases:e.aliases||[],role:e.role||'',outH:outH,rounds:rounds,nonRound:nonRound,grade:bonusGrade(outH)};
+  }).filter(function(x){ return x.outH>0 || x.rounds>0 || x.nonRound>0; });
   rows = bonusApplyOverrides(rows);
   rows.sort(function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'ar'); });
   var totOut=roundH(rows.reduce(function(s,x){return s+(Number(x.outH)||0);},0));
   var totRounds=roundH(rows.reduce(function(s,x){return s+(Number(x.rounds)||0);},0));
-  return {rows:rows,from:from,to:to,scope:scope,group:g,reportCount:reports.length,totOut:totOut,totRounds:totRounds};
+  var totNonRound=roundH(rows.reduce(function(s,x){return s+(Number(x.nonRound)||0);},0));
+  return {rows:rows,from:from,to:to,scope:scope,group:g,reportCount:reports.length,totOut:totOut,totRounds:totRounds,totNonRound:totNonRound};
 }
 
 function bonusRender(){
@@ -10037,10 +10045,9 @@ function bonusRender(){
   if(meta) meta.innerHTML='<b>النطاق:</b> '+esc(D.group?D.group.name:'كل البلاغات')+' &nbsp;—&nbsp; <b>الاحتساب:</b> '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope)+' &nbsp;—&nbsp; <b>عدد البلاغات:</b> '+D.reportCount+' &nbsp;—&nbsp; <b>عدد الكوادر:</b> '+D.rows.length
     + (hiddenCount? ' &nbsp;—&nbsp; <span class="text-warning">مخفي: '+hiddenCount+'</span> <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="bonusUnhideAll()">إظهار الكل</button>':'');
   if(!D.rows.length){ box.innerHTML='<div class="text-muted">لا توجد كوادر ضمن النطاق المحدد.</div>'; return; }
-  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع ساعات الجولات','التقييم','إجراءات'];
-  // adjust outH header by scope
-  if(D.scope==='field') hs[3]='مجموع ساعات العمل الميداني خارج الدوام';
-  else if(D.scope==='office') hs[3]='مجموع ساعات العمل المكتبي خارج الدوام';
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع الأعمال (غير الجولات)','مجموع ساعات الجولات','التقييم','إجراءات'];
+  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام'; hs[4]='مجموع الأعمال الميدانية (غير الجولات)'; hs[5]='مجموع الجولات الميدانية'; }
+  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام'; hs[4]='مجموع الأعمال المكتبية (غير الجولات)'; hs[5]='مجموع الجولات المكتبية'; }
   box.innerHTML='<div class="table-responsive"><table class="table table-bordered table-sm align-middle mb-0">'
     +'<thead class="table-light"><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
     +'<tbody>'+D.rows.map(function(x){
@@ -10050,6 +10057,7 @@ function bonusRender(){
         +'<td>'+(x.number?esc(x.number):'<span class="text-danger">—</span>')+'</td>'
         +'<td>'+esc(x.role||'')+'</td>'
         +'<td>'+fmtH(x.outH)+'</td>'
+        +'<td>'+fmtH(x.nonRound)+'</td>'
         +'<td>'+fmtH(x.rounds)+'</td>'
         +'<td><b>'+esc(x.grade)+'</b></td>'
         +'<td style="white-space:nowrap">'
@@ -10060,7 +10068,7 @@ function bonusRender(){
         +'</td>'
       +'</tr>';
     }).join('')+'</tbody>'
-    +'<tfoot><tr class="table-light fw-bold"><td colspan="3">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td><td></td></tr></tfoot>'
+    +'<tfoot><tr class="table-light fw-bold"><td colspan="3">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totNonRound)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td><td></td></tr></tfoot>'
     +'</table></div>'
     +'<div class="small text-muted mt-2">* «تطبيق على كل التقارير» يحدّث الاسم/الرقم الوظيفي في كل تقارير البلاغات المخزنة لهذا الشخص (حسب الرقم الوظيفي أو تطابق الاسم).</div>';
 }
@@ -10083,7 +10091,7 @@ function buildBonusWB(opts){
   opts=opts||{};
   var D=bonusRows(opts);
   var wb=XLSX.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
-  var N=7, aoa=[], blank=function(){return Array(N).fill('');};
+  var N=8, aoa=[], blank=function(){return Array(N).fill('');};
   var put=function(r,c,v){ while(aoa.length<=r) aoa.push(blank()); aoa[r][c]=v; };
   put(0,0,'وزارة الاشغال العامة والإسكان');
   put(1,0,'مديرية الطوارئ');
@@ -10093,21 +10101,22 @@ function buildBonusWB(opts){
   put(2,0,_bt);
   bonusHeaders(D.scope).concat(['']).forEach(function(ti,c){ put(3,c,ti); });
   var n=D.rows.length, dataStart=5, dataEnd=n?4+n:4, totalRow=n?5+n:null;
-  D.rows.forEach(function(x,i){ put(dataStart+i,0,x.name); put(dataStart+i,1,x.number||''); put(dataStart+i,2,x.role||''); put(dataStart+i,3,x.outH); put(dataStart+i,4,x.rounds); put(dataStart+i,5,x.grade); });
+  D.rows.forEach(function(x,i){ put(dataStart+i,0,x.name); put(dataStart+i,1,x.number||''); put(dataStart+i,2,x.role||''); put(dataStart+i,3,x.outH); put(dataStart+i,4,x.nonRound); put(dataStart+i,5,x.rounds); put(dataStart+i,6,x.grade); });
   if(n) put(totalRow,0,'المجموع');
   var ws=XLSX.utils.aoa_to_sheet(aoa);
   // المعادلات: تقييم الاستحقاق لكل صف + مجاميع الساعات (عمود D = مجموع الساعات خارج الدوام)
-  D.rows.forEach(function(x,i){ var er=6+i; ws['F'+er]={t:'s',f:bonusEvalFormula(er),v:x.grade}; });
+  D.rows.forEach(function(x,i){ var er=6+i; ws['G'+er]={t:'s',f:bonusEvalFormula(er),v:x.grade}; });
   if(n){
     var tr=6+n;
     ws['D'+tr]={t:'n',f:'SUM(D6:D'+(5+n)+')',v:D.totOut};
-    ws['E'+tr]={t:'n',f:'SUM(E6:E'+(5+n)+')',v:D.totRounds};
+    ws['E'+tr]={t:'n',f:'SUM(E6:E'+(5+n)+')',v:D.totNonRound};
+    ws['F'+tr]={t:'n',f:'SUM(F6:F'+(5+n)+')',v:D.totRounds};
   }
-  var merges=[{s:{r:0,c:0},e:{r:0,c:6}},{s:{r:1,c:0},e:{r:1,c:6}},{s:{r:2,c:0},e:{r:2,c:6}}];
-  [0,1,2,3,4,5,6].forEach(function(c){ merges.push({s:{r:3,c:c},e:{r:4,c:c}}); });
+  var merges=[{s:{r:0,c:0},e:{r:0,c:7}},{s:{r:1,c:0},e:{r:1,c:7}},{s:{r:2,c:0},e:{r:2,c:7}}];
+  [0,1,2,3,4,5,6,7].forEach(function(c){ merges.push({s:{r:3,c:c},e:{r:4,c:c}}); });
   if(n) merges.push({s:{r:5+n,c:0},e:{r:5+n,c:2}});
   ws['!merges']=merges;
-  ws['!cols']=[{wch:28},{wch:14},{wch:24},{wch:26},{wch:20},{wch:16},{wch:12}];
+  ws['!cols']=[{wch:26},{wch:14},{wch:22},{wch:24},{wch:24},{wch:22},{wch:14},{wch:10}];
   styleBonusWS(ws,aoa,n?dataStart:4,n?dataEnd:4,totalRow);
   addExcelFooter(ws);
   XLSX.utils.book_append_sheet(wb,ws,'مكافآت الطوارئ');
@@ -10125,38 +10134,38 @@ function bonusPrint(){
   var D=bonusRows();
   if(!D.rows.length) return showAlert('لا توجد كوادر للطباعة.','warning');
   var w=window.open('','_blank'); if(!w) return showAlert('اسمح بالنوافذ المنبثقة لإتمام الطباعة.','warning');
-  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع ساعات الجولات','التقييم'];
-  if(D.scope==='field') hs[3]='مجموع ساعات العمل الميداني خارج الدوام';
-  else if(D.scope==='office') hs[3]='مجموع ساعات العمل المكتبي خارج الدوام';
-  var rows=D.rows.map(function(x,i){ return '<tr><td class="c-m">'+(i+1)+'</td><td class="c-name">'+esc(x.name)+(x.aliases.length?'<div class="alias">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td>'+esc(x.number||'')+'</td><td class="c-role">'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.rounds)+'</td><td class="c-grade">'+esc(x.grade)+'</td></tr>'; }).join('');
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع الأعمال (غير الجولات)','مجموع ساعات الجولات','التقييم'];
+  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام'; hs[4]='مجموع الأعمال الميدانية (غير الجولات)'; hs[5]='مجموع الجولات الميدانية'; }
+  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام'; hs[4]='مجموع الأعمال المكتبية (غير الجولات)'; hs[5]='مجموع الجولات المكتبية'; }
+  var rows=D.rows.map(function(x,i){ return '<tr><td class="c-m">'+(i+1)+'</td><td class="c-name">'+esc(x.name)+(x.aliases.length?'<div class="alias">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td>'+esc(x.number||'')+'</td><td class="c-role">'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.nonRound)+'</td><td>'+fmtH(x.rounds)+'</td><td class="c-grade">'+esc(x.grade)+'</td></tr>'; }).join('');
   var sub=esc(shPeriodLabel(D.from,D.to))+' — النطاق: '+esc(D.group?D.group.name:'كل البلاغات')+' — الاحتساب: '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope);
   w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>احتساب مكافآت الطوارئ</title>'
     +'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">'
     +'<style>'
-    +'@page{size:A4 landscape;margin:10mm 8mm}'
+    +'@page{size:A4 landscape;margin:8mm 6mm}'
     +'*{box-sizing:border-box}'
     +'html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
-    +'body{font-family:Cairo,Arial,sans-serif;margin:0;color:#111;font-size:11px}'
+    +'body{font-family:Cairo,Arial,sans-serif;margin:0;color:#111;font-size:10px}'
     +'h1{font-size:16px;text-align:center;margin:0 0 2px}'
     +'h2{font-size:13px;text-align:center;margin:0 0 6px;font-weight:700}'
     +'.sub{text-align:center;font-size:10px;color:#555;margin-bottom:8px}'
     +'table{width:100%;border-collapse:collapse;table-layout:fixed}'
-    +'th,td{border:1px solid #444;padding:4px 4px;text-align:center;vertical-align:middle;word-break:break-word;line-height:1.3}'
-    +'thead th{background:#e8eef7;font-size:10px;font-weight:700}'
+    +'th,td{border:1px solid #444;padding:3px 3px;text-align:center;vertical-align:middle;word-break:break-word;line-height:1.3}'
+    +'thead th{background:#e8eef7;font-size:9.5px;font-weight:700}'
     +'tfoot td{background:#fff2cc;font-weight:700}'
     +'.c-name,.c-role{text-align:right}'
-    +'.alias{font-size:8.5px;color:#666}'
+    +'.alias{font-size:8px;color:#666}'
     +'.c-grade{font-weight:700}'
     +'.pc{position:fixed;bottom:0;left:0;right:0;text-align:center;font-size:9px;color:#444;border-top:1px solid #bbb;padding-top:2px}'
-    +'col.c1{width:5%}col.c2{width:22%}col.c3{width:10%}col.c4{width:15%}col.c5{width:24%}col.c6{width:16%}col.c7{width:8%}'
+    +'col.c1{width:4%}col.c2{width:18%}col.c3{width:9%}col.c4{width:13%}col.c5{width:18%}col.c6{width:16%}col.c7{width:14%}col.c8{width:8%}'
     +'</style></head><body>'
     +'<h1>وزارة الاشغال العامة والإسكان</h1>'
     +'<h2>مديرية الطوارئ — '+esc(BONUS_TITLE+ACTIVE_DIR.short)+'</h2>'
     +'<div class="sub">'+sub+'</div>'
-    +'<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"></colgroup>'
+    +'<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"></colgroup>'
     +'<thead><tr><th>م</th>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
     +'<tbody>'+rows+'</tbody>'
-    +'<tfoot><tr><td colspan="4">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td></tr></tfoot></table>'
+    +'<tfoot><tr><td colspan="4">المجموع</td><td>'+fmtH(D.totOut)+'</td><td>'+fmtH(D.totNonRound)+'</td><td>'+fmtH(D.totRounds)+'</td><td></td></tr></tfoot></table>'
     +'<div class="pc">إعداد وتصميم المهندس أحمد الزن — صدر هذا التقرير آلياً من نظام طوارئ الأشغال</div>'
     +'<script>setTimeout(function(){print()},700)<\/script></body></html>');
   w.document.close();
