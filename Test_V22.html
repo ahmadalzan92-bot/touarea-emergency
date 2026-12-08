@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.08.140';
+    const APP_VERSION = '2026.12.08.141';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -9911,7 +9911,7 @@ function renderCentralGroups(){
 }
 // ======================== احتساب مكافآت الطوارئ ========================
 var BONUS_TITLE='تفاصيل مكافئة مناوبي مديرية اشغال ';
-var BONUS_HEADERS=['الاسم','الرقم الوظيفي','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الأعمال غير الجولات التفقدية','مجموع ساعات الجولات التفقدية','التقييم المستحق لساعات العمل'];
+var BONUS_HEADERS=['الاسم','الرقم الوظيفي','الوظيفة الفعلية (سائق/عامل/مهندس...الخ)','مجموع ساعات العمل الكلي خارج أوقات الدوام الرسمي','مجموع ساعات الأعمال (غير الجولات) خارج أوقات الدوام الرسمي','مجموع ساعات الجولات التفقدية خارج أوقات الدوام الرسمي','التقييم المستحق لساعات العمل'];
 var BONUS_SCOPE_LABEL={all:'الكل (ميداني + مكتبي)',field:'ميداني فقط',office:'مكتبي فقط'};
 function bonusScope(){ var el=document.getElementById('bonusScope'); return (el&&el.value)||'all'; }
 function bonusPopulateGroups(){
@@ -9933,8 +9933,8 @@ function bonusGroup(){ var el=document.getElementById('bonusGroup'); return (el&
 function bonusGroupById(id){ try{ return (id&&typeof grpById==='function')?grpById(id):null; }catch(e){ return null; } }
 function bonusHeaders(scope){
   var h=BONUS_HEADERS.slice();
-  if(scope==='field'){ h[3]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال الميدانية (غير الجولات)'; h[5]='مجموع ساعات الجولات التفقدية الميدانية'; }
-  else if(scope==='office'){ h[3]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال المكتبية (غير الجولات)'; h[5]='مجموع ساعات الجولات التفقدية المكتبية'; }
+  if(scope==='field'){ h[3]='مجموع ساعات العمل الميداني خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال الميدانية (غير الجولات) خارج أوقات الدوام الرسمي'; h[5]='مجموع ساعات الجولات التفقدية الميدانية خارج أوقات الدوام الرسمي'; }
+  else if(scope==='office'){ h[3]='مجموع ساعات العمل المكتبي خارج أوقات الدوام الرسمي'; h[4]='مجموع ساعات الأعمال المكتبية (غير الجولات) خارج أوقات الدوام الرسمي'; h[5]='مجموع ساعات الجولات التفقدية المكتبية خارج أوقات الدوام الرسمي'; }
   return h;
 }
 function bonusScopeTag(scope){ return scope==='field'?'ميداني':scope==='office'?'مكتبي':''; }
@@ -10013,11 +10013,10 @@ function bonusRows(opts){
     var fOut=0,oOut=0,fRound=0,oRound=0,fNon=0,oNon=0;
     (e.reports||[]).forEach(function(rp){
       var isF=(rp.mode!=='مكتبي');
-      var oh=Number(rp.outH)||0;
+      var oh=Number(rp.outH)||0; // ساعات خارج أوقات الدوام الرسمي
       if(oh){ if(isF) fOut+=oh; else oOut+=oh; }
       if(bonusIsRound(rp.missionType)){
-        var h=Number(rp.hours)||0;
-        if(h){ if(isF) fRound+=h; else oRound+=h; }
+        if(oh){ if(isF) fRound+=oh; else oRound+=oh; }
       } else {
         if(oh){ if(isF) fNon+=oh; else oNon+=oh; }
       }
@@ -10025,7 +10024,7 @@ function bonusRows(opts){
     var outH=roundH(scope==='field'?fOut:(scope==='office'?oOut:(fOut+oOut)));
     var rounds=roundH(scope==='field'?fRound:(scope==='office'?oRound:(fRound+oRound)));
     var nonRound=roundH(scope==='field'?fNon:(scope==='office'?oNon:(fNon+oNon)));
-    // ضمان التطابق مع الإجمالي
+    // تطابق: الإجمالي خارج الدوام = جولات (خارج الدوام) + أعمال أخرى (خارج الدوام)
     if(roundH(outH - rounds) !== nonRound) nonRound = roundH(Math.max(0,outH-rounds));
     return {key:e.key,number:e.number,name:e.name,aliases:e.aliases||[],role:e.role||'',outH:outH,rounds:rounds,nonRound:nonRound,grade:bonusGrade(outH)};
   }).filter(function(x){ return x.outH>0 || x.rounds>0 || x.nonRound>0; });
@@ -10045,9 +10044,9 @@ function bonusRender(){
   if(meta) meta.innerHTML='<b>النطاق:</b> '+esc(D.group?D.group.name:'كل البلاغات')+' &nbsp;—&nbsp; <b>الاحتساب:</b> '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope)+' &nbsp;—&nbsp; <b>عدد البلاغات:</b> '+D.reportCount+' &nbsp;—&nbsp; <b>عدد الكوادر:</b> '+D.rows.length
     + (hiddenCount? ' &nbsp;—&nbsp; <span class="text-warning">مخفي: '+hiddenCount+'</span> <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="bonusUnhideAll()">إظهار الكل</button>':'');
   if(!D.rows.length){ box.innerHTML='<div class="text-muted">لا توجد كوادر ضمن النطاق المحدد.</div>'; return; }
-  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع الأعمال (غير الجولات)','مجموع ساعات الجولات','التقييم','إجراءات'];
-  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام'; hs[4]='مجموع الأعمال الميدانية (غير الجولات)'; hs[5]='مجموع الجولات الميدانية'; }
-  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام'; hs[4]='مجموع الأعمال المكتبية (غير الجولات)'; hs[5]='مجموع الجولات المكتبية'; }
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل الكلي خارج الدوام الرسمي','مجموع ساعات الأعمال (غير الجولات) خارج الدوام','مجموع ساعات الجولات التفقدية خارج الدوام','التقييم','إجراءات'];
+  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام الرسمي'; hs[4]='مجموع الأعمال الميدانية (غير الجولات) خارج الدوام'; hs[5]='مجموع الجولات الميدانية خارج الدوام'; }
+  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام الرسمي'; hs[4]='مجموع الأعمال المكتبية (غير الجولات) خارج الدوام'; hs[5]='مجموع الجولات المكتبية خارج الدوام'; }
   box.innerHTML='<div class="table-responsive"><table class="table table-bordered table-sm align-middle mb-0">'
     +'<thead class="table-light"><tr>'+hs.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead>'
     +'<tbody>'+D.rows.map(function(x){
@@ -10134,9 +10133,9 @@ function bonusPrint(){
   var D=bonusRows();
   if(!D.rows.length) return showAlert('لا توجد كوادر للطباعة.','warning');
   var w=window.open('','_blank'); if(!w) return showAlert('اسمح بالنوافذ المنبثقة لإتمام الطباعة.','warning');
-  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل خارج الدوام','مجموع الأعمال (غير الجولات)','مجموع ساعات الجولات','التقييم'];
-  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام'; hs[4]='مجموع الأعمال الميدانية (غير الجولات)'; hs[5]='مجموع الجولات الميدانية'; }
-  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام'; hs[4]='مجموع الأعمال المكتبية (غير الجولات)'; hs[5]='مجموع الجولات المكتبية'; }
+  var hs=['الاسم','الرقم الوظيفي','الوظيفة الفعلية','مجموع ساعات العمل الكلي خارج الدوام الرسمي','مجموع ساعات الأعمال (غير الجولات) خارج الدوام','مجموع ساعات الجولات التفقدية خارج الدوام','التقييم'];
+  if(D.scope==='field'){ hs[3]='مجموع ساعات العمل الميداني خارج الدوام الرسمي'; hs[4]='مجموع الأعمال الميدانية (غير الجولات) خارج الدوام'; hs[5]='مجموع الجولات الميدانية خارج الدوام'; }
+  else if(D.scope==='office'){ hs[3]='مجموع ساعات العمل المكتبي خارج الدوام الرسمي'; hs[4]='مجموع الأعمال المكتبية (غير الجولات) خارج الدوام'; hs[5]='مجموع الجولات المكتبية خارج الدوام'; }
   var rows=D.rows.map(function(x,i){ return '<tr><td class="c-m">'+(i+1)+'</td><td class="c-name">'+esc(x.name)+(x.aliases.length?'<div class="alias">(يظهر أيضاً: '+x.aliases.map(esc).join('، ')+')</div>':'')+'</td><td>'+esc(x.number||'')+'</td><td class="c-role">'+esc(x.role||'')+'</td><td>'+fmtH(x.outH)+'</td><td>'+fmtH(x.nonRound)+'</td><td>'+fmtH(x.rounds)+'</td><td class="c-grade">'+esc(x.grade)+'</td></tr>'; }).join('');
   var sub=esc(shPeriodLabel(D.from,D.to))+' — النطاق: '+esc(D.group?D.group.name:'كل البلاغات')+' — الاحتساب: '+esc(BONUS_SCOPE_LABEL[D.scope]||D.scope);
   w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>احتساب مكافآت الطوارئ</title>'
