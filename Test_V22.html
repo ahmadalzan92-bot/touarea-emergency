@@ -3500,7 +3500,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     // ======================== التحديث السحابي والعمل دون اتصال ========================
-    const APP_VERSION = '2026.12.07.135';
+    const APP_VERSION = '2026.12.08.136';
 
     // ترحيل بيانات النسخة المدمجة القديمة (APK) إلى الأصل السحابي عبر window.name
     (function migrateNativeData(){
@@ -4087,20 +4087,47 @@
         .replace(/ؤ/g,'و')
         .replace(/ئ/g,'ي')
         .replace(/ء/g,'')
+        .replace(/[^\u0600-\u06FFa-z0-9\s]/g,' ') // رموز/شرطات/سلاش -> مسافة
         .replace(/\s+/g,' ')
         .trim()
         .toLowerCase();
     }
     function tokens(str){ return normalizeArabic(str).split(' ').filter(Boolean); }
     // رموز أسماء الأشخاص مع إزالة ألقاب/اختصارات شائعة (م/مهندس، د/دكتور...) حتى لا تكسر المطابقة
-    const _PERSON_TITLE_TOKENS = {'م':1,'مهندس':1,'المهندس':1,'د':1,'دكتور':1,'الدكتور':1,'الاستاذ':1,'الاستاذه':1,'استاذ':1,'السيد':1,'السيده':1,'م.':1,'د.':1,'مه':1};
+    const _PERSON_TITLE_TOKENS = (function(){
+      const arr = ['م','مهندس','المهندس','د','دكتور','الدكتور','الاستاذ','الاستاذه','استاذ','السيد','السيده','مه','رئيس','الرييس','رييس','قسم','القسم','نائب','مساعد','مسؤول','مسوول','مندوب','مراقب','فني','مشرف','ملاحظ','موظف'];
+      const o={};
+      arr.forEach(function(x){ o[normalizeArabic(x)]=1; o[x]=1; });
+      return o;
+    })();
     function personTokens(str){
-      let t = tokens(String(str||'').replace(/[\.،,:;\/\\\-]+/g,' '));
+      let t = tokens(String(str||''));
       // احذف الألقاب من البداية فقط (حتى لا نحذف اسم "محمد" مثلاً)
       while(t.length > 1 && _PERSON_TITLE_TOKENS[t[0]]) t = t.slice(1);
-      // احذف لقب مفرد عالق في النهاية/الوسط إن كان اختصاراً من حرف واحد
-      if(t.length > 1) t = t.filter(function(x,i){ return !(i>0 && (x==='م' || x==='د')); });
-      return t;
+      // احذف لقب مفرد عالق في النهاية/الوسط إن كان اختصاراً من حرف واحد أو لقب وظيفي واضح
+      if(t.length > 1) t = t.filter(function(x,i){ return !(i>0 && (x==='م' || x==='د' || _PERSON_TITLE_TOKENS[x])); });
+      // دمج أدوات الاسم المركب (ابو/بن/ام/عبد) مع الكلمة التالية لتوحيد "ابو حيانه/ابوحيانه" و"عبد الرزاق/عبدالرزاق"
+      const merged=[];
+      for(let i=0;i<t.length;i++){
+        const cur=t[i];
+        const next=t[i+1];
+        if(next && (cur==='ابو' || cur==='ابي' || cur==='بن' || cur==='ابن' || cur==='ام' || cur==='عبد')){
+          merged.push(cur+next);
+          i++; // skip next
+        } else {
+          merged.push(cur);
+        }
+      }
+      return merged;
+    }
+    // مفتاح مضغوط للاسم (يلغي فروقات المسافة مثل "عبد الرزاق/عبدالرزاق" و"ابو حيانه/ابوحيانه")
+    function personNameKey(str){
+      const t = personTokens(str);
+      if(!t.length) return '';
+      return t.join('')
+        .replace(/عبدال/g,'عبد')
+        .replace(/ابوال/g,'ابو')
+        .replace(/بنال/g,'بن');
     }
     function initials(str){ return tokens(str).map(w=>w[0]).join(''); }
 
@@ -4554,6 +4581,9 @@
     function samePersonName(a,b){
       const ta=personTokens(a), tb=personTokens(b);
       if(ta.length<2||tb.length<2) return false;
+      const ka=personNameKey(a), kb=personNameKey(b);
+      if(ka && kb && ka===kb) return true;
+      // تطابق مرن: نفس البداية والنهاية، والأقصر مجموعة جزئية من الأطول (يتحمل اختلاف اسم الأب)
       if(ta[0]!==tb[0]) return false;
       if(ta[ta.length-1]!==tb[tb.length-1]) return false;
       const sh=(ta.length<=tb.length)?ta:tb, lo=(ta.length<=tb.length)?tb:ta;
@@ -4607,12 +4637,12 @@
         if(gs.length===1 && ok(gs[0])) return gs[0];
       }
       const nm=normalizeArabic(s.name||'');
-      const pnm=personTokens(s.name||'').join(' ');
+      const pnm=personNameKey(s.name||'');
       if(nm){
         const exact=groups.filter(g=>g.members.some(m=>{
           const mn=normalizeArabic(m.name||'');
           if(mn===nm) return true;
-          const pmn2=personTokens(m.name||'').join(' ');
+          const pmn2=personNameKey(m.name||'');
           return !!(pnm && pmn2 && pnm===pmn2);
         }));
         if(exact.length===1) return exact[0];
@@ -7908,8 +7938,8 @@ function dutyBadge(state){
 
 function shKey(num,name){
   if(num) return 'N:'+num;
-  const pt = personTokens(name||'').join(' ');
-  return 'M:' + (pt || normalizeArabic(name||''));
+  const pk = personNameKey(name||'');
+  return 'M:' + (pk || normalizeArabic(name||''));
 }
 function shRepName(nameCnt){
   const es=Object.entries(nameCnt||{});
@@ -7990,10 +8020,8 @@ function staffHoursData(opts){
       if(na && nb) return na===nb;
       // نفس الشخص بالاسم (يتحمل "م"/اختصارات والهمزات عبر personTokens/samePersonName)
       if(samePersonName(a.name,b.name)) return true;
-      const pa=personTokens(a.name||'').join(' '), pb=personTokens(b.name||'').join(' ');
+      const pa=personNameKey(a.name||''), pb=personNameKey(b.name||'');
       if(pa && pb && pa===pb) return true;
-      // رقم مفقود من طرف واحد لكن الأسماء متطابقة تماماً بعد التطبيع
-      if((!na||!nb) && pa && pb && pa===pb) return true;
       return false;
     }
     function _mergeInto(dst,src){
@@ -8004,7 +8032,7 @@ function staffHoursData(opts){
       const names=[];
       [dst.name].concat(dst.aliases||[]).concat([src.name]).concat(src.aliases||[]).forEach(function(n){
         n=String(n||'').trim(); if(!n) return;
-        if(!names.some(function(x){ return normalizeArabic(x)===normalizeArabic(n) || personTokens(x).join(' ' )===personTokens(n).join(' '); })) names.push(n);
+        if(!names.some(function(x){ return normalizeArabic(x)===normalizeArabic(n) || personNameKey(x)===personNameKey(n); })) names.push(n);
       });
       names.sort(function(a,b){ return personTokens(b).length-personTokens(a).length || b.length-a.length; });
       dst.name = names[0] || dst.name || '';
